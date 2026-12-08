@@ -17,6 +17,7 @@ import {
 import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
 import { setFlash } from "../lib/flash";
 import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
+import { DoorOpen, Focus, Sun } from "lucide-react-native";
 import { Button } from "../components/Button";
 import { ScanProgress } from "../components/ScanProgress";
 import { ScanReview } from "../components/ScanReview";
@@ -30,9 +31,27 @@ import type { EditableItem } from "../components/ScanItemSheet";
 type Step = "pick" | "analyzing" | "review" | "error";
 
 const TIPS = [
-  "Open the doors wide and step back so every shelf is in the shot.",
-  "Use good light, with labels facing out where you can.",
-  "Scan one spot at a time: your fridge, a pantry shelf, or your spice rack.",
+  {
+    Icon: DoorOpen,
+    title: "Show every shelf",
+    body: "Open the doors wide and step back.",
+    bg: colors.cta[100],
+    fg: colors.cta.DEFAULT,
+  },
+  {
+    Icon: Sun,
+    title: "Good light, labels out",
+    body: "Turn on a light and face labels out.",
+    bg: colors.accent[100],
+    fg: colors.accent[600],
+  },
+  {
+    Icon: Focus,
+    title: "One spot at a time",
+    body: "Your fridge, a pantry shelf, or your spice rack.",
+    bg: colors.accent2[100],
+    fg: colors.accent2[700],
+  },
 ];
 
 interface ScanErrorState {
@@ -212,10 +231,18 @@ export default function KitchenScanScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.title}>Scan your kitchen</Text>
 
-          <View style={styles.tipsCard}>
-            <Text style={styles.tipsTitle}>For the best results</Text>
-            {TIPS.map((tip) => (
-              <Text key={tip} style={styles.tip}>• {tip}</Text>
+          <Text style={styles.tipsLabel}>For the best results</Text>
+          <View style={styles.tips}>
+            {TIPS.map(({ Icon, title, body, bg, fg }) => (
+              <View key={title} style={[styles.tipCard, { backgroundColor: bg }]}>
+                <View style={[styles.tipIcon, { backgroundColor: colors.bg }]}>
+                  <Icon size={22} color={fg} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.tipTitle}>{title}</Text>
+                  <Text style={styles.tipBody}>{body}</Text>
+                </View>
+              </View>
             ))}
           </View>
 
@@ -305,22 +332,39 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginTop: 8,
   },
-  tipsCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    padding: 16,
+  tipsLabel: {
+    ...typ.label,
+    color: colors.neutral[700],
     marginTop: 24,
-    gap: 6,
+    marginBottom: 10,
   },
-  tipsTitle: {
+  tips: {
+    gap: 10,
+  },
+  tipCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    borderRadius: radii.md,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+  },
+  tipIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tipTitle: {
     fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.text,
-    marginBottom: 2,
   },
-  tip: {
+  tipBody: {
     ...typ.secondary,
     color: colors.neutral[700],
+    marginTop: 2,
   },
   quota: {
     ...typ.secondary,
