@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { ChevronRight, Sparkles } from "lucide-react-native";
 import { colors, fonts, radii } from "../lib/theme";
 
-/** "Ask for a recipe..." bar that opens the recipe chat. Used on Home and the Cook tab. */
+/** "Ask Grovr..." bar that opens the recipe chat. Used on Home and the Cook tab. */
 export function AskBar({ style }: { style?: ViewStyle }) {
   const router = useRouter();
   return (
@@ -11,10 +11,10 @@ export function AskBar({ style }: { style?: ViewStyle }) {
       onPress={() => router.push("/recipe-chat")}
       style={({ pressed }) => [styles.bar, style, pressed && { opacity: 0.8 }]}
       accessibilityRole="button"
-      accessibilityLabel="Ask for a recipe"
+      accessibilityLabel="Ask Grovr"
     >
       <Sparkles size={18} color={colors.cta.DEFAULT} />
-      <Text style={styles.text}>Ask for a recipe...</Text>
+      <Text style={styles.text}>Ask Grovr...</Text>
       <ChevronRight size={18} color={colors.neutral[500]} />
     </Pressable>
   );

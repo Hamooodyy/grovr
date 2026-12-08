@@ -30,7 +30,7 @@ import { ChatRecipeCard } from "../components/chat/ChatRecipeCard";
 import { GrovrAvatar } from "../components/GrovrAvatar";
 
 /**
- * Recipe chat ("Ask for a recipe"): the user asks in plain language and gets a
+ * Recipe chat ("Ask Grovr"): the user asks in plain language and gets a
  * short reply plus up to 3 recipe cards, then refines with follow-ups.
  * The conversation lives only on this screen; it starts fresh each time.
  */
@@ -327,7 +327,7 @@ export default function RecipeChatScreen() {
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder={status === "limit" ? "Come back tomorrow" : "Ask for a recipe..."}
+            placeholder={status === "limit" ? "Come back tomorrow" : "Ask Grovr..."}
             placeholderTextColor={colors.neutral[500]}
             style={styles.input}
             multiline
