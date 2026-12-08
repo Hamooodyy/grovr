@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import * as Haptics from "expo-haptics";
-import { UtensilsCrossed } from "lucide-react-native";
 import { colors, fonts } from "../lib/theme";
+import creamLogo from "../assets/logo-cream.png";
 
 /** The parts of the tab bar's button props this button uses */
 interface CookTabButtonProps {
@@ -11,7 +11,7 @@ interface CookTabButtonProps {
 }
 
 /**
- * The raised green "Cook" button in the middle of the tab bar.
+ * The raised green "Cook" button in the middle of the tab bar, with the Grovr logo in cream.
  * It sits above the bar so it reads as the app's main action; a darker ring
  * shows when the Cook tab is open.
  */
@@ -33,7 +33,7 @@ export function CookTabButton(props: CookTabButtonProps) {
       {({ pressed }) => (
         <>
           <View style={[styles.circle, selected && styles.circleSelected, pressed && styles.circlePressed]}>
-            <UtensilsCrossed size={24} strokeWidth={2.5} color={colors.bg} />
+            <Image source={creamLogo} style={styles.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
           </View>
           <Text style={[styles.label, selected && styles.labelSelected]}>Cook</Text>
         </>
@@ -64,6 +64,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.22,
     shadowRadius: 8,
     elevation: 6,
+  },
+  logo: {
+    width: 40,
+    height: 40,
   },
   circleSelected: {
     borderColor: colors.cta[200],
