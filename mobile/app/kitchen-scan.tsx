@@ -211,10 +211,6 @@ export default function KitchenScanScreen() {
       {step === "pick" && (
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.title}>Scan your kitchen</Text>
-          <Text style={styles.lead}>
-            Snap your fridge, pantry, or spice rack and we'll sort what we see into the right tabs.
-            You'll review everything before it's added.
-          </Text>
 
           <View style={styles.tipsCard}>
             <Text style={styles.tipsTitle}>For the best results</Text>
@@ -308,11 +304,6 @@ const styles = StyleSheet.create({
     ...typ.h2,
     color: colors.text,
     marginTop: 8,
-  },
-  lead: {
-    ...typ.bodySm,
-    color: colors.neutral[600],
-    marginTop: 6,
   },
   tipsCard: {
     backgroundColor: colors.surface,
