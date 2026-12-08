@@ -14,6 +14,7 @@ export const RECIPES_PREFIX = "recipes:";
 export const GEO_PREFIX = "geo:";
 export const SCAN_PREFIX = "scan:";
 export const CHAT_PREFIX = "chat:";
+export const COOK_PREFIX = "cook:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {

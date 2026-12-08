@@ -118,6 +118,7 @@ ${ctx.dislikes.length > 0 ? `- Foods they HATE (never include these): ${ctx.disl
 ${ctx.restrictions.length > 0 ? `- Dietary restrictions (always follow): ${ctx.restrictions.join(", ")}` : ""}
 ${ctx.likedRecipes.length > 0 ? `- Recipes they liked: ${ctx.likedRecipes.join("; ")}` : ""}
 ${ctx.dislikedRecipes.length > 0 ? `- Recipes they disliked (avoid the same issue): ${ctx.dislikedRecipes.join("; ")}` : ""}
+${ctx.neutralRecipes.length > 0 ? `- Recipes they cooked with no strong opinion (neutral; don't lean toward or away from them): ${ctx.neutralRecipes.join("; ")}` : ""}
 
 HOW TO RESPOND:
 - "reply" is a short chat message: 1-2 sentences, plain text, no markdown, no lists. Don't repeat the recipe details in it; the app shows recipes as cards.

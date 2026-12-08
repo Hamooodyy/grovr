@@ -3,24 +3,27 @@
  *
  * - scan: kitchen photo scans, 3/day (roughly one each for fridge, pantry, spices)
  * - chat: recipe chat messages, 30/day
+ * - cook: questions asked during Cook mode, 50/day (more generous so nobody runs out mid-recipe)
  *
  * Only successful uses count: routes reserve a slot up front and give it back
  * if the AI call fails. If KV is unavailable we let the request through rather
  * than block the user.
  */
 
-import { CHAT_PREFIX, kvDecr, kvGet, kvIncr, SCAN_PREFIX } from "@/lib/kv";
+import { CHAT_PREFIX, COOK_PREFIX, kvDecr, kvGet, kvIncr, SCAN_PREFIX } from "@/lib/kv";
 
-export type LimitedFeature = "scan" | "chat";
+export type LimitedFeature = "scan" | "chat" | "cook";
 
 const FREE_DAILY_LIMITS: Record<LimitedFeature, number> = {
   scan: 3,
   chat: 30,
+  cook: 50,
 };
 
 const KEY_PREFIX: Record<LimitedFeature, string> = {
   scan: SCAN_PREFIX,
   chat: CHAT_PREFIX,
+  cook: COOK_PREFIX,
 };
 
 // Counters outlive the day they track by a margin, then expire on their own
