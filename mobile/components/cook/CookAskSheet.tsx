@@ -20,6 +20,8 @@ import { TypingIndicator } from "../chat/TypingIndicator";
 
 /** Bottom sheet for asking questions while cooking. Knows the recipe and the current step. */
 
+const THINKING_LINES = ["Thinking...", "Checking the recipe..."];
+
 const QUICK_QUESTIONS = [
   "How do I know it's done?",
   "What should it look like?",
@@ -99,9 +101,23 @@ export function CookAskSheet({ visible, onClose, stepIndex, recipe, messages }: 
             </Pressable>
           </View>
 
-          <ScrollView ref={scrollRef} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scrollRef}
+            style={styles.messagesArea}
+            contentContainerStyle={styles.messages}
+            keyboardShouldPersistTaps="handled"
+          >
             {messages.length === 0 && (
-              <Text style={styles.empty}>Ask anything about this recipe while you cook.</Text>
+              <View>
+                <Text style={styles.empty}>Ask anything about this recipe while you cook.</Text>
+                <View style={styles.starters}>
+                  {QUICK_QUESTIONS.map((q) => (
+                    <Pressable key={q} onPress={() => handleSend(q)} style={styles.starter}>
+                      <Text style={styles.quickText}>{q}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
             )}
             {messages.map((m, i) =>
               m.role === "user" ? (
@@ -141,7 +157,7 @@ export function CookAskSheet({ visible, onClose, stepIndex, recipe, messages }: 
             )}
             {status === "sending" && (
               <View style={styles.reply}>
-                <TypingIndicator />
+                <TypingIndicator lines={THINKING_LINES} />
               </View>
             )}
             {status === "error" && (
@@ -159,18 +175,22 @@ export function CookAskSheet({ visible, onClose, stepIndex, recipe, messages }: 
             )}
           </ScrollView>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.quick}
-            keyboardShouldPersistTaps="handled"
-          >
-            {QUICK_QUESTIONS.map((q) => (
-              <Pressable key={q} onPress={() => handleSend(q)} style={styles.quickChip}>
-                <Text style={styles.quickText}>{q}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          {/* Compact one-tap questions once a conversation has started */}
+          {messages.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.quickRow}
+              contentContainerStyle={styles.quick}
+              keyboardShouldPersistTaps="handled"
+            >
+              {QUICK_QUESTIONS.map((q) => (
+                <Pressable key={q} onPress={() => handleSend(q)} style={styles.quickChip}>
+                  <Text style={styles.quickText}>{q}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
           <View style={styles.inputRow}>
             <TextInput
               value={draft}
@@ -226,8 +246,19 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   title: { ...typ.h4, color: colors.text },
+  // The message area takes the free space, so the button row below stays one line tall
+  messagesArea: { flex: 1 },
   messages: { paddingVertical: 8 },
   empty: { ...typ.bodySm, color: colors.neutral[600] },
+  starters: { marginTop: 16, gap: 10, alignItems: "flex-start" },
+  starter: {
+    borderWidth: 1.5,
+    borderColor: colors.cta.DEFAULT,
+    borderRadius: radii.pill,
+    paddingVertical: 9,
+    paddingHorizontal: 15,
+    backgroundColor: colors.cta[100],
+  },
   userBubble: {
     alignSelf: "flex-end",
     maxWidth: "82%",
@@ -273,7 +304,8 @@ const styles = StyleSheet.create({
   swapButtonText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.bg },
   swapDone: { flexDirection: "row", alignItems: "center", gap: 6 },
   swapDoneText: { fontFamily: fonts.bodySemiBold, fontSize: 13, color: colors.cta.DEFAULT },
-  quick: { gap: 8, paddingVertical: 8 },
+  quickRow: { flexGrow: 0 },
+  quick: { gap: 8, paddingVertical: 8, alignItems: "center" },
   quickChip: {
     borderWidth: 1.5,
     borderColor: colors.cta.DEFAULT,
