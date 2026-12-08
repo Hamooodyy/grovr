@@ -435,7 +435,7 @@ export default function RecipesScreen() {
     },
     {
       title: "Want to cook",
-      hint: "Missing a few things.",
+      hint: "",
       data: withNeed
         .filter((x) => x.need > 0 && !x.r.cookedAt)
         .sort((a, b) => a.need - b.need)
