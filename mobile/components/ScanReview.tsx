@@ -10,7 +10,8 @@ import { ScanItemSheet, type EditableItem } from "./ScanItemSheet";
 /**
  * Review screen after a kitchen photo scan.
  * - "Take a look": the AI's guesses. Each needs Keep, Edit, or Remove (or "Keep all").
- * - "Found in your ...": items the AI is sure about, checked by default.
+ * - "Found in your photo": items the AI is sure about, checked by default.
+ * Every item shows the kitchen tab it will go to; tapping it opens the edit sheet to change that.
  * Adding works even with guesses left undecided: the user is asked whether to add or skip them.
  */
 
@@ -22,8 +23,6 @@ interface ReviewItem extends EditableItem {
 
 interface ScanReviewProps {
   scanned: ScannedItem[];
-  area: ScanArea;
-  areaLabel: string; // "fridge", "pantry", "spice rack"
   pantry: PantryItemResponse[]; // the user's kitchen, for "In kitchen" tags
   saving: boolean;
   onSubmit: (items: EditableItem[]) => void;
@@ -36,7 +35,16 @@ type SheetState =
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit }: ScanReviewProps) {
+const AREA_LABELS: Record<ScanArea, string> = { fridge: "Fridge", pantry: "Pantry", spice: "Spice rack" };
+
+/** The tab most items went to: the default for items the user adds by hand. */
+function mostCommonArea(items: ScannedItem[]): ScanArea {
+  const counts: Record<ScanArea, number> = { fridge: 0, pantry: 0, spice: 0 };
+  items.forEach((i) => counts[i.category]++);
+  return (Object.keys(counts) as ScanArea[]).reduce((a, b) => (counts[b] > counts[a] ? b : a), "pantry");
+}
+
+export function ScanReview({ scanned, pantry, saving, onSubmit }: ScanReviewProps) {
   const [items, setItems] = useState<ReviewItem[]>(() =>
     scanned.map((s, i) => ({
       id: String(i),
@@ -50,6 +58,7 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
   );
   const [sheet, setSheet] = useState<SheetState>(null);
   const [nextId, setNextId] = useState(scanned.length);
+  const defaultArea = useMemo(() => mostCommonArea(scanned), [scanned]);
 
   const pending = items.filter((i) => i.status === "pending");
   const kept = items.filter((i) => i.status === "kept");
@@ -66,8 +75,8 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
       const item = items.find((i) => i.id === sheet.id);
       if (item) return { name: item.name, quantity: item.quantity, unit: item.unit, category: item.category };
     }
-    return { name: "", quantity: 1, unit: "ct", category: area };
-  }, [sheet, items, area]);
+    return { name: "", quantity: 1, unit: "ct", category: defaultArea };
+  }, [sheet, items, defaultArea]);
 
   function handleSheetSave(edited: EditableItem) {
     if (sheet?.mode === "edit") {
@@ -104,10 +113,8 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
   }
 
   const inKitchen = (name: string) => findPantryMatch(name, pantry) !== undefined;
-  // Mention the area only when the user moved an item somewhere other than where they scanned
-  const AREA_NAMES: Record<ScanArea, string> = { fridge: "Fridge", pantry: "Pantry", spice: "Spice rack" };
   const subLine = (item: ReviewItem) =>
-    `${item.quantity} ${item.unit}${item.category !== area ? ` · goes in ${AREA_NAMES[item.category]}` : ""}`;
+    `${item.quantity} ${item.unit}${inKitchen(item.name) ? " · already in your kitchen" : ""}`;
 
   const addLabel = saving
     ? "Adding..."
@@ -118,8 +125,10 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>Review your {areaLabel}</Text>
-        <Text style={styles.disclaimer}>AI can make mistakes. Double-check before adding.</Text>
+        <Text style={styles.title}>Review your scan</Text>
+        <Text style={styles.disclaimer}>
+          AI can make mistakes. Double-check before adding. Tap an item to change it or the tab it goes to.
+        </Text>
 
         {pending.length > 0 && (
           <View style={styles.section}>
@@ -137,7 +146,7 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
                     <Text style={styles.itemName}>{item.name}?</Text>
                     <Text style={styles.itemSub}>{subLine(item)}</Text>
                   </View>
-                  {inKitchen(item.name) && <Tag label="In kitchen" variant="neutral" />}
+                  <Tag label={AREA_LABELS[item.category]} variant="accent2" />
                 </View>
                 <View style={styles.guessActions}>
                   <SmallButton label="Keep" primary onPress={() => update(item.id, { status: "kept", checked: true })} />
@@ -150,7 +159,7 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
         )}
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Found in your {areaLabel} ({kept.length})</Text>
+          <Text style={styles.sectionLabel}>Found in your photo ({kept.length})</Text>
           {kept.map((item) => (
             <Pressable
               key={item.id}
@@ -170,7 +179,7 @@ export function ScanReview({ scanned, area, areaLabel, pantry, saving, onSubmit 
                 <Text style={styles.itemName}>{item.name}</Text>
                 <Text style={styles.itemSub}>{subLine(item)}</Text>
               </View>
-              {inKitchen(item.name) && <Tag label="In kitchen" variant="neutral" />}
+              <Tag label={AREA_LABELS[item.category]} variant="accent2" />
             </Pressable>
           ))}
           <Pressable style={styles.addMissed} onPress={() => setSheet({ mode: "add" })}>

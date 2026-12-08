@@ -3,7 +3,6 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { userProfiles } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { isPantryCategory } from "@/lib/pantry-upsert";
 import { analyzeKitchenPhoto, type ScanImageType } from "@/lib/kitchen-scan";
 import { getScanQuota, releaseScan, reserveScan, resolveScanDate } from "@/lib/scan-quota";
 
@@ -41,11 +40,12 @@ export async function GET(request: Request) {
 /**
  * POST /api/pantry/scan
  * Analyzes one photo of the user's fridge, pantry, or spice rack.
- * Returns the detected items for the user to review. Nothing is saved here:
- * confirmed items are saved with POST /api/pantry/bulk.
+ * Returns the detected items, each with the kitchen tab the AI picked for it,
+ * for the user to review. Nothing is saved here: confirmed items are saved
+ * with POST /api/pantry/bulk.
  *
  * Body: { image: string (base64), imageType?: "image/jpeg" | "image/png" | "image/webp",
- *         area: "fridge" | "pantry" | "spice", localDate?: "YYYY-MM-DD" }
+ *         localDate?: "YYYY-MM-DD" }
  * Returns: { items: ScannedItem[], remaining: number | null }
  * Errors: 429 { code: "limit_reached" }, 422 { code: "no_items" }, 502 { code: "scan_failed" }
  */
@@ -74,13 +74,6 @@ export async function POST(request: Request) {
   const imageType: ScanImageType = IMAGE_TYPES.includes(body.imageType as ScanImageType)
     ? (body.imageType as ScanImageType)
     : "image/jpeg";
-  if (!isPantryCategory(body.area)) {
-    return NextResponse.json(
-      { error: "Area must be fridge, pantry, or spice" },
-      { status: 400 }
-    );
-  }
-  const area = body.area;
 
   const profile = await getProfile(userId);
   if (!profile) {
@@ -97,7 +90,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const items = await analyzeKitchenPhoto({ imageBase64, imageType, area });
+    const items = await analyzeKitchenPhoto({ imageBase64, imageType });
     if (items.length === 0) {
       // A photo with nothing recognizable doesn't use up a scan
       await releaseScan(userId, date, reservation);

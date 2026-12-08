@@ -144,7 +144,7 @@ export interface ScannedItem {
   name: string;
   quantity: number;
   unit: string;
-  category: ScanArea;
+  category: ScanArea; // kitchen tab the AI picked
   /** About what the item is: "guess" items go in the review screen's "Take a look" section */
   confidence: "sure" | "guess";
 }
@@ -166,12 +166,12 @@ export async function getScanQuota(token: string): Promise<ScanQuota> {
 }
 
 /**
- * Sends one photo for analysis. Nothing is saved to the kitchen.
+ * Sends one photo for analysis; the AI picks each item's kitchen tab. Nothing is saved to the kitchen.
  * Throws ApiError with code "limit_reached", "no_items" or "scan_failed".
  */
 export async function scanKitchenPhoto(
   token: string,
-  data: { image: string; area: ScanArea }
+  data: { image: string }
 ): Promise<{ items: ScannedItem[]; remaining: number | null }> {
   return apiFetch("/api/pantry/scan", token, {
     method: "POST",

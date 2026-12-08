@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { useEffect, useRef, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
@@ -18,28 +18,21 @@ import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
 import { setFlash } from "../lib/flash";
 import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
 import { Button } from "../components/Button";
-import { Chip } from "../components/Chip";
 import { ScanProgress } from "../components/ScanProgress";
 import { ScanReview } from "../components/ScanReview";
 import type { EditableItem } from "../components/ScanItemSheet";
 
 /**
- * Kitchen photo scan: pick an area → take or choose one photo → AI analysis → review → save.
- * Nothing is added to the kitchen until the user confirms on the review screen.
+ * Kitchen photo scan: take or choose one photo → AI analysis (it picks each item's kitchen tab)
+ * → review → save. Nothing is added to the kitchen until the user confirms on the review screen.
  */
 
 type Step = "pick" | "analyzing" | "review" | "error";
 
-const AREAS: Array<{ value: ScanArea; label: string; name: string }> = [
-  { value: "fridge", label: "Fridge", name: "fridge" },
-  { value: "pantry", label: "Pantry", name: "pantry" },
-  { value: "spice", label: "Spice rack", name: "spice rack" },
-];
-
 const TIPS = [
   "Open the doors wide and step back so every shelf is in the shot.",
   "Use good light, with labels facing out where you can.",
-  "One area per photo: fridge, pantry, or spice rack.",
+  "Scan one spot at a time: your fridge, a pantry shelf, or your spice rack.",
 ];
 
 interface ScanErrorState {
@@ -49,17 +42,20 @@ interface ScanErrorState {
   outOfScans: boolean;
 }
 
-const isArea = (v: unknown): v is ScanArea => v === "fridge" || v === "pantry" || v === "spice";
+/** The tab that got the most items, so the Kitchen tab opens there after saving. */
+function topArea(items: EditableItem[]): ScanArea {
+  const counts: Record<ScanArea, number> = { fridge: 0, pantry: 0, spice: 0 };
+  items.forEach((i) => counts[i.category]++);
+  return (Object.keys(counts) as ScanArea[]).reduce((a, b) => (counts[b] > counts[a] ? b : a), "fridge");
+}
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function KitchenScanScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ area?: string }>();
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  const [area, setArea] = useState<ScanArea>(isArea(params.area) ? params.area : "fridge");
   const [step, setStep] = useState<Step>("pick");
   const [quota, setQuota] = useState<ScanQuota | null>(null);
   const [pantry, setPantry] = useState<PantryItemResponse[]>([]);
@@ -71,7 +67,6 @@ export default function KitchenScanScreen() {
   const [saving, setSaving] = useState(false);
   const leftScreen = useRef(false); // ignore a scan result that arrives after the user backed out
 
-  const areaName = AREAS.find((a) => a.value === area)?.name ?? "kitchen";
   const outOfScans = quota?.remaining === 0;
 
   useEffect(() => {
@@ -129,7 +124,7 @@ export default function KitchenScanScreen() {
     try {
       const token = await getTokenRef.current();
       if (!token) throw new Error("Not signed in");
-      const data = await scanKitchenPhoto(token, { image: base64, area });
+      const data = await scanKitchenPhoto(token, { image: base64 });
       if (leftScreen.current) return;
       setFinished(true);
       await wait(400); // let the progress bar fill before switching screens
@@ -180,7 +175,7 @@ export default function KitchenScanScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setFlash({
         message: `Added ${items.length} item${items.length === 1 ? "" : "s"} to your kitchen.`,
-        area,
+        area: topArea(items),
       });
       router.back();
     } catch {
@@ -217,15 +212,9 @@ export default function KitchenScanScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.title}>Scan your kitchen</Text>
           <Text style={styles.lead}>
-            Snap a photo and we'll list what we see. You'll review everything before it's added.
+            Snap your fridge, pantry, or spice rack and we'll sort what we see into the right tabs.
+            You'll review everything before it's added.
           </Text>
-
-          <Text style={styles.label}>What are you scanning?</Text>
-          <View style={styles.areaRow}>
-            {AREAS.map((a) => (
-              <Chip key={a.value} label={a.label} selected={area === a.value} onPress={() => setArea(a.value)} />
-            ))}
-          </View>
 
           <View style={styles.tipsCard}>
             <Text style={styles.tipsTitle}>For the best results</Text>
@@ -255,14 +244,12 @@ export default function KitchenScanScreen() {
       )}
 
       {step === "analyzing" && photoUri && (
-        <ScanProgress photoUri={photoUri} areaLabel={areaName} finished={finished} />
+        <ScanProgress photoUri={photoUri} finished={finished} />
       )}
 
       {step === "review" && (
         <ScanReview
           scanned={scanned}
-          area={area}
-          areaLabel={areaName}
           pantry={pantry}
           saving={saving}
           onSubmit={handleSave}
@@ -326,16 +313,6 @@ const styles = StyleSheet.create({
     ...typ.bodySm,
     color: colors.neutral[600],
     marginTop: 6,
-  },
-  label: {
-    ...typ.label,
-    color: colors.neutral[700],
-    marginTop: 28,
-    marginBottom: 10,
-  },
-  areaRow: {
-    flexDirection: "row",
-    gap: 8,
   },
   tipsCard: {
     backgroundColor: colors.surface,

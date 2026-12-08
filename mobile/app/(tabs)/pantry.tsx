@@ -117,7 +117,7 @@ export default function PantryScreen() {
   );
 
   function openScan() {
-    router.push({ pathname: "/kitchen-scan", params: { area: activeTab } });
+    router.push("/kitchen-scan");
   }
 
   function getCategory(item: PantryItemResponse): string {

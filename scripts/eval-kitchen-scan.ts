@@ -73,10 +73,10 @@ function toAppJpeg(file: string, workDir: string, index: number): string {
   return readFileSync(out).toString("base64");
 }
 
-async function runOne(imageBase64: string, area: PantryCategory, model: string): Promise<RunResult> {
+async function runOne(imageBase64: string, model: string): Promise<RunResult> {
   const start = Date.now();
   try {
-    const items = await analyzeKitchenPhoto({ imageBase64, imageType: "image/jpeg", area, model });
+    const items = await analyzeKitchenPhoto({ imageBase64, imageType: "image/jpeg", model });
     return { model, items, seconds: (Date.now() - start) / 1000, error: null };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -119,8 +119,11 @@ function renderReport(
         const guessPct = items.length
           ? Math.round((items.filter((i) => i.confidence === "guess").length / items.length) * 100)
           : 0;
+        const otherPct = items.length
+          ? Math.round((items.filter((i) => i.category !== area).length / items.length) * 100)
+          : 0;
         const errors = runs.length - ok.length;
-        return `<td>${avgItems} items · ${avgSec}s · ${guessPct}% to review${errors ? ` · <b>${errors} failed</b>` : ""}</td>`;
+        return `<td>${avgItems} items · ${avgSec}s · ${guessPct}% to review · ${otherPct}% in another tab${errors ? ` · <b>${errors} failed</b>` : ""}</td>`;
       });
       return `<tr><th>${escape(model)}</th>${cells.join("")}</tr>`;
     })
@@ -136,7 +139,9 @@ function renderReport(
             : `<ul>${run.items
                 .map(
                   (i) =>
-                    `<li class="${i.confidence}">${escape(i.name)} <span>${i.quantity} ${escape(i.unit)}</span></li>`
+                    `<li class="${i.confidence}">${escape(i.name)} <span>${i.quantity} ${escape(i.unit)}</span>${
+                      i.category !== photo.area ? ` <em>→ ${i.category}</em>` : ""
+                    }</li>`
                 )
                 .join("")}</ul>`;
           return `<td><h3>${escape(run.model)} <small>${run.items.length} items · ${run.seconds.toFixed(1)}s</small></h3>${body}</td>`;
@@ -153,11 +158,11 @@ body{font:14px/1.4 -apple-system,system-ui,sans-serif;margin:24px;color:#222}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:8px;vertical-align:top;text-align:left}
 .photo{width:360px}.photo img{width:360px;border-radius:6px}.cap{color:#777;font-size:12px;word-break:break-all}
 h3{margin:0 0 6px;font-size:14px}h3 small{color:#777;font-weight:normal}
-ul{margin:0;padding-left:18px;columns:2}li span{color:#777}li.guess{color:#b06000}
+ul{margin:0;padding-left:18px;columns:2}li span{color:#777}li.guess{color:#b06000}li em{color:#2a6ebb;font-style:normal;font-size:12px}
 .err{color:#c00}.legend{color:#777}
 </style></head><body>
 <h1>Kitchen scan eval</h1>
-<p class="legend">${rows.length} photos from ${escape(evalDir)} · <span style="color:#b06000">orange = AI's guess</span> (goes in the review screen's "Take a look" section)</p>
+<p class="legend">${rows.length} photos from ${escape(evalDir)} · <span style="color:#b06000">orange = AI's guess</span> (goes in the review screen's "Take a look" section) · <span style="color:#2a6ebb">→ tab</span> = AI put it in a different tab than the photo's folder</p>
 <h2>Summary (averages per photo)</h2>
 <table><tr><th></th><th>Fridge</th><th>Pantry</th><th>Spices</th></tr>${summaryRows}</table>
 <h2>Photos</h2>
@@ -186,7 +191,7 @@ async function main() {
   const total = photos.length * models.length;
   const tasks = photos.flatMap((photo, i) =>
     models.map((model) => async () => {
-      const result = await runOne(images[i], photo.area, model);
+      const result = await runOne(images[i], model);
       done++;
       console.log(`[${done}/${total}] ${model} ${path.basename(photo.file).slice(0, 40)} → ${result.error ? "FAILED" : `${result.items.length} items`} (${result.seconds.toFixed(1)}s)`);
       return { photoIndex: i, result };

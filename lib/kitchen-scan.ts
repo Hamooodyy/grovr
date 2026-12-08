@@ -1,12 +1,14 @@
 /**
  * Kitchen photo analysis: sends one photo of a fridge, pantry, or spice rack
- * to a vision model and returns the ingredients it can see.
+ * to a vision model and returns the ingredients it can see, each with the
+ * kitchen tab (fridge / pantry / spice) it belongs in.
  *
  * The photo is only held in memory for the request. It is never stored.
  */
 
 import OpenAI from "openai";
 import { normalizeUnit } from "@/lib/units";
+import { inferCategory } from "@/lib/freshness";
 import type { PantryCategory } from "@/lib/types";
 
 /**
@@ -43,24 +45,15 @@ export interface ScannedItem {
   confidence: "sure" | "guess";
 }
 
-const AREA_LABEL: Record<PantryCategory, string> = {
-  fridge: "fridge",
-  pantry: "pantry (shelves or cupboards of dry and shelf-stable goods)",
-  spice: "spice rack or spice drawer",
-};
+const AREAS: PantryCategory[] = ["fridge", "pantry", "spice"];
 
-const AREA_NAME: Record<PantryCategory, string> = {
-  fridge: "fridge",
-  pantry: "pantry",
-  spice: "spice rack",
-};
-
-function buildPrompt(area: PantryCategory): string {
-  return `You are helping someone fill in a kitchen inventory app. This photo shows their ${AREA_LABEL[area]}.
-List every food, drink, and cooking ingredient you can see inside it.
+function buildPrompt(): string {
+  return `You are helping someone fill in a kitchen inventory app. This photo shows part of their kitchen storage:
+a fridge or freezer, a pantry or cupboard, or a spice rack or drawer (or a mix).
+List every food, drink, and cooking ingredient stored there that you can see.
 
 RULES:
-- Only list items inside the ${AREA_NAME[area]}. Skip anything outside it, such as items on a nearby counter or table.
+- Only list items that are stored in the fridge, pantry, cupboard, or spice rack shown. Skip things that are just sitting out, such as items on a nearby counter or table.
 - Only list items you can actually see. Do not guess what might be hidden behind other items.
 - If you have no real idea what an item is (an unlabeled container, an unreadable jar, a bag you can't make out), leave it out entirely.
 - Skip anything that isn't food: appliances, dishes, empty containers, cleaning products, medicine, pet food.
@@ -78,6 +71,10 @@ RULES:
 - confidence is ONLY about what the item is, never about how much there is:
   - "sure": you can tell what it is (readable label, or unmistakable like eggs, lemons, cans of cola). Use "sure" even if the count or size is a rough estimate.
   - "guess": you have a reasonable idea but could be wrong (e.g. a pink meat package that is probably chicken, a jar that is probably minced garlic, a half-readable spice label).
+- area is the Grovr kitchen tab each item belongs in, based on what the item is and where it's stored:
+  - "fridge": anything in a fridge or freezer.
+  - "spice": dried herbs, spices, spice blends, and seasonings, wherever they're stored.
+  - "pantry": everything else that's shelf-stable (cans, pasta, rice, flour, oils, sauces, snacks, drinks stored at room temperature).
 - If the photo doesn't show any food, return an empty list.`;
 }
 
@@ -93,8 +90,9 @@ const RESPONSE_SCHEMA = {
           quantity: { type: "number" },
           unit: { type: "string", enum: [...SCAN_UNITS] },
           confidence: { type: "string", enum: ["sure", "guess"] },
+          area: { type: "string", enum: AREAS },
         },
-        required: ["name", "quantity", "unit", "confidence"],
+        required: ["name", "quantity", "unit", "confidence", "area"],
         additionalProperties: false,
       },
     },
@@ -115,7 +113,7 @@ function getClient(): OpenAI {
 }
 
 /** Cleans up the model's list: drops bad rows, merges repeats, caps the length. */
-function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
+function cleanItems(raw: unknown): ScannedItem[] {
   if (!raw || typeof raw !== "object" || !Array.isArray((raw as { items?: unknown }).items)) {
     return [];
   }
@@ -131,6 +129,9 @@ function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
       : 1;
     const unit = typeof e.unit === "string" ? normalizeUnit(e.unit) : "ct";
     const confidence = e.confidence === "guess" ? "guess" : "sure";
+    const category: PantryCategory = AREAS.includes(e.area as PantryCategory)
+      ? (e.area as PantryCategory)
+      : inferCategory(name.toLowerCase());
 
     const key = `${name.toLowerCase()}|${unit}`;
     const existing = merged.get(key);
@@ -138,8 +139,8 @@ function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
       existing.quantity = Math.round((existing.quantity + qty) * 100) / 100;
       if (confidence === "guess") existing.confidence = "guess";
     } else {
-      // Items go in the area the user photographed; they can change it on the review screen
-      merged.set(key, { name, quantity: qty, unit, category: area, confidence });
+      // The AI picks each item's kitchen tab; the user can change it on the review screen
+      merged.set(key, { name, quantity: qty, unit, category, confidence });
     }
   }
   return [...merged.values()].slice(0, MAX_ITEMS);
@@ -152,7 +153,6 @@ function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
 export async function analyzeKitchenPhoto(params: {
   imageBase64: string;
   imageType: ScanImageType;
-  area: PantryCategory;
   model?: string;
 }): Promise<ScannedItem[]> {
   const completion = await getClient().chat.completions.create({
@@ -161,7 +161,7 @@ export async function analyzeKitchenPhoto(params: {
       {
         role: "user",
         content: [
-          { type: "text", text: buildPrompt(params.area) },
+          { type: "text", text: buildPrompt() },
           {
             type: "image_url",
             // "high" lets the model read small print on labels and spice jars
@@ -181,5 +181,5 @@ export async function analyzeKitchenPhoto(params: {
 
   const content = completion.choices[0]?.message?.content;
   if (!content) throw new Error("No response from vision model");
-  return cleanItems(JSON.parse(content), params.area);
+  return cleanItems(JSON.parse(content));
 }

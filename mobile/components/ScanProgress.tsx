@@ -10,19 +10,18 @@ import { colors, fonts, radii, type as typ } from "../lib/theme";
  */
 
 const STAGES = [
-  { text: (area: string) => `Looking at your ${area}...`, at: 0, to: 0.2, duration: 2000 },
-  { text: () => "Spotting ingredients...", at: 2000, to: 0.5, duration: 6000 },
-  { text: () => "Reading labels...", at: 8000, to: 0.75, duration: 8000 },
-  { text: () => "Sorting it all out...", at: 16000, to: 0.92, duration: 14000 },
+  { text: "Looking at your photo...", at: 0, to: 0.2, duration: 2000 },
+  { text: "Spotting ingredients...", at: 2000, to: 0.5, duration: 6000 },
+  { text: "Reading labels...", at: 8000, to: 0.75, duration: 8000 },
+  { text: "Sorting it all out...", at: 16000, to: 0.92, duration: 14000 },
 ];
 
 interface ScanProgressProps {
   photoUri: string;
-  areaLabel: string; // e.g. "fridge", "spice rack"
   finished: boolean;
 }
 
-export function ScanProgress({ photoUri, areaLabel, finished }: ScanProgressProps) {
+export function ScanProgress({ photoUri, finished }: ScanProgressProps) {
   const [stage, setStage] = useState(0);
   const progress = useRef(new Animated.Value(0)).current;
 
@@ -46,7 +45,7 @@ export function ScanProgress({ photoUri, areaLabel, finished }: ScanProgressProp
   return (
     <View style={styles.container}>
       <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
-      <Text style={styles.stageText}>{STAGES[stage].text(areaLabel)}</Text>
+      <Text style={styles.stageText}>{STAGES[stage].text}</Text>
       <View style={styles.progressBg}>
         <Animated.View
           style={[
