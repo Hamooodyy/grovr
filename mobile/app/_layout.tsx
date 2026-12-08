@@ -121,6 +121,11 @@ function AuthGate() {
           name="recipe-chat"
           options={{ presentation: "card" }}
         />
+        {/* No swipe-back: a stray swipe mid-recipe shouldn't leave Cook mode */}
+        <Stack.Screen
+          name="cook-mode"
+          options={{ presentation: "card", gestureEnabled: false }}
+        />
         <Stack.Screen
           name="kitchen-scan"
           options={{ presentation: "card", gestureEnabled: false }}

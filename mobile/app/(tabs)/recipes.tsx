@@ -12,7 +12,6 @@ import {
   TextInput,
   ActivityIndicator,
   Animated,
-  Modal,
 } from "react-native";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
 import { RefreshCw, ThumbsUp, ThumbsDown } from "lucide-react-native";
@@ -20,9 +19,6 @@ import {
   suggestRecipes,
   getSavedRecipes,
   getPantryItems,
-  deleteSavedRecipe,
-  markRecipeCooked,
-  deductPantryItems,
   submitRecipeFeedback,
   getRecipeFeedback,
   type RecipeResponse,
@@ -37,6 +33,7 @@ import { Button } from "../../components/Button";
 import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
 import { RecipeCard } from "../../components/RecipeCard";
 import { AskBar } from "../../components/AskBar";
+import { requestCook } from "../../lib/cook-session";
 
 const FILTERS = ["For you", "Cookbook"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -68,9 +65,8 @@ export default function RecipesScreen() {
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
   const [loadError, setLoadError] = useState(false);
-  const [feedbackItem, setFeedbackItem] = useState<SavedRecipeResponse | null>(null);
-  // Recipe awaiting a "why" for a thumbs-down (cooked = came from the "How was it?" sheet)
-  const [dislikeTarget, setDislikeTarget] = useState<{ title: string; cooked?: SavedRecipeResponse } | null>(null);
+  // For you recipe awaiting a "why" for a thumbs-down
+  const [dislikeTarget, setDislikeTarget] = useState<{ title: string } | null>(null);
 
   // Sync state setters with module-level cache
   function setRecipes(updater: RecipeResponse[] | ((prev: RecipeResponse[]) => RecipeResponse[])) {
@@ -118,7 +114,10 @@ export default function RecipesScreen() {
           setPantryData(pantryData.items);
           replaceSavedForYou(savedData.recipes.map((r) => r.title));
           const map: Record<string, "like" | "dislike"> = {};
-          feedbackData.feedback.forEach((f: FeedbackItem) => { map[f.recipeTitle] = f.feedback; });
+          // Thumbs only show likes/dislikes; neutral (cooked, rating skipped) leaves them blank
+          feedbackData.feedback.forEach((f: FeedbackItem) => {
+            if (f.feedback !== "neutral") map[f.recipeTitle] = f.feedback;
+          });
           setFeedbackMap(map);
         } catch { /* ignore */ }
       }
@@ -244,32 +243,6 @@ export default function RecipesScreen() {
     });
   }
 
-  function handleCooked(item: SavedRecipeResponse) {
-    setFeedbackItem(item);
-  }
-
-  async function finishCooked(item: SavedRecipeResponse, type: "like" | "dislike", reason?: string) {
-    setFeedbackItem(null);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // Liked (incl. "It was okay") → stays in the cookbook under Cooked; "Not for me" → removed
-    const keep = type === "like";
-    setSaved((prev) =>
-      keep
-        ? prev.map((r) => (r.id === item.id ? { ...r, cookedAt: new Date().toISOString() } : r))
-        : prev.filter((r) => r.id !== item.id)
-    );
-    setFeedbackMap((prev) => ({ ...prev, [item.title]: type }));
-    try {
-      const token = await getTokenRef.current();
-      if (!token) return;
-      await Promise.all([
-        submitRecipeFeedback(token, item.title, type, reason),
-        deductPantryItems(token, item.ingredients),
-        keep ? markRecipeCooked(token, item.id) : deleteSavedRecipe(token, item.id),
-      ]);
-    } catch { /* ignore */ }
-  }
-
   async function handleForYouFeedback(title: string, type: "like" | "dislike") {
     // Toggle off if already set to the same value
     const current = feedbackMap[title];
@@ -308,14 +281,7 @@ export default function RecipesScreen() {
     const target = dislikeTarget;
     setDislikeTarget(null);
     if (!target) return;
-    if (target.cooked) finishCooked(target.cooked, "dislike", reason);
-    else applyFeedback(target.title, "dislike", reason);
-  }
-
-  function handleNotForMe(item: SavedRecipeResponse) {
-    setFeedbackItem(null);
-    // Let the "How was it?" sheet finish closing before presenting the next one
-    setTimeout(() => setDislikeTarget({ title: item.title, cooked: item }), 400);
+    applyFeedback(target.title, "dislike", reason);
   }
 
   function renderSwipeAction(index: number) {
@@ -344,29 +310,17 @@ export default function RecipesScreen() {
     index: number;
   }) {
     const isSaved = filter === "Cookbook";
-    const isCooked = isSaved && !!(item as SavedRecipeResponse).cookedAt;
 
-    const action = isCooked ? (
+    const action = isSaved ? (
       <Pressable
-        style={styles.cookAgainBtn}
+        style={styles.letsCookBtn}
         onPress={(e) => {
           e.stopPropagation();
-          openDetail(item);
+          requestCook(item, (item as SavedRecipeResponse).id, () => router.push("/cook-mode"));
         }}
         hitSlop={6}
       >
-        <Text style={styles.cookAgainText}>Cook again</Text>
-      </Pressable>
-    ) : isSaved ? (
-      <Pressable
-        style={styles.cookedBtn}
-        onPress={(e) => {
-          e.stopPropagation();
-          handleCooked(item as SavedRecipeResponse);
-        }}
-        hitSlop={6}
-      >
-        <Text style={styles.cookedBtnText}>Cooked?</Text>
+        <Text style={styles.letsCookText}>Let's cook</Text>
       </Pressable>
     ) : (
       <View style={styles.feedbackIcons}>
@@ -548,40 +502,6 @@ export default function RecipesScreen() {
           }
         />
       )}
-      {/* Feedback modal */}
-      <Modal visible={feedbackItem !== null} transparent animationType="slide">
-        <View style={styles.sheetOverlay}>
-          <Pressable style={styles.sheetBackdrop} onPress={() => setFeedbackItem(null)} />
-          <View style={styles.sheetContent}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>How was it?</Text>
-            <Text style={styles.sheetSub}>Helps us pick better recipes for you.</Text>
-            <View style={styles.feedbackRow}>
-              <Pressable
-                style={styles.feedbackOption}
-                onPress={() => feedbackItem && handleNotForMe(feedbackItem)}
-              >
-                <Text style={styles.feedbackEmoji}>👎</Text>
-                <Text style={styles.feedbackLabel}>Not for me</Text>
-              </Pressable>
-              <Pressable
-                style={styles.feedbackOption}
-                onPress={() => feedbackItem && finishCooked(feedbackItem, "like")}
-              >
-                <Text style={styles.feedbackEmoji}>😐</Text>
-                <Text style={styles.feedbackLabel}>It was okay</Text>
-              </Pressable>
-              <Pressable
-                style={styles.feedbackOption}
-                onPress={() => feedbackItem && finishCooked(feedbackItem, "like")}
-              >
-                <Text style={styles.feedbackEmoji}>👍</Text>
-                <Text style={styles.feedbackLabel}>Loved it</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
       <DislikeReasonSheet
         recipeTitle={dislikeTarget?.title ?? null}
         onDone={handleDislikeReason}
@@ -654,33 +574,20 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 2,
   },
-  cookedBtn: {
+  askBar: {
+    marginBottom: 14,
+  },
+  letsCookBtn: {
     backgroundColor: colors.cta.DEFAULT,
     borderRadius: radii.pill,
     paddingVertical: 6,
     paddingHorizontal: 12,
     marginTop: 2,
   },
-  cookedBtnText: {
+  letsCookText: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
     color: colors.bg,
-  },
-  cookAgainBtn: {
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingVertical: 5,
-    paddingHorizontal: 11,
-    marginTop: 2,
-  },
-  cookAgainText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.cta.DEFAULT,
-  },
-  askBar: {
-    marginBottom: 14,
   },
   cookbookSectionHead: {
     marginTop: 10,
@@ -704,66 +611,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   // Feedback sheet
-  sheetOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  sheetBackdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  sheetContent: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingBottom: 40,
-    paddingHorizontal: layout.screenGutter,
-  },
-  sheetHandle: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.neutral[400],
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 14,
-  },
-  sheetTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 4,
-  },
-  sheetSub: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginBottom: 20,
-  },
-  feedbackRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  feedbackOption: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    paddingVertical: 18,
-    alignItems: "center",
-    gap: 6,
-  },
-  feedbackEmoji: {
-    fontSize: 28,
-  },
-  feedbackLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.text,
-  },
   // Swipe refresh
   refreshAction: {
     backgroundColor: colors.cta.DEFAULT,

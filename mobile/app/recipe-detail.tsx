@@ -25,6 +25,7 @@ import { getIngredientStatus, type IngredientStatus } from "../lib/ingredients";
 import { Tag } from "../components/Tag";
 import { Button } from "../components/Button";
 import { Toast } from "../components/Toast";
+import { requestCook } from "../lib/cook-session";
 
 function parseRecipe(raw: string | undefined): RecipeResponse | null {
   try {
@@ -151,6 +152,11 @@ export default function RecipeDetailScreen() {
     } finally {
       setAddingToList(false);
     }
+  }
+
+  function handleLetsCook() {
+    if (!recipe) return;
+    requestCook(recipe, (recipe as { id?: number }).id, () => router.push("/cook-mode"));
   }
 
   async function handleCooked() {
@@ -308,6 +314,7 @@ export default function RecipeDetailScreen() {
 
         {/* CTAs */}
         <View style={styles.ctas}>
+          <Button title="Let's cook" onPress={handleLetsCook} disabled={stepsLoading || stepsError} />
           <Button
             title={
               addingToList
@@ -316,20 +323,24 @@ export default function RecipeDetailScreen() {
                 ? `Add ${needToBuy.length} missing to list`
                 : "Save recipe"
             }
+            variant="secondary"
             onPress={handleAddMissing}
             disabled={addingToList || stepsLoading || stepsError}
           />
-          <Button
-            title={cooking ? "Updating..." : "I cooked this"}
-            variant="secondary"
-            onPress={handleCooked}
-            disabled={cooking || stepsLoading || stepsError}
-          />
         </View>
 
-        <Text style={styles.footnote}>
-          This updates your kitchen inventory.
-        </Text>
+        {/* For people who cooked without Cook mode */}
+        <Pressable
+          onPress={handleCooked}
+          disabled={cooking || stepsLoading || stepsError}
+          style={styles.madeItLink}
+          hitSlop={8}
+        >
+          <Text style={styles.footnote}>
+            {cooking ? "Updating your kitchen..." : "Already made it? "}
+            {!cooking && <Text style={styles.madeItAction}>Mark as cooked</Text>}
+          </Text>
+        </Pressable>
       </ScrollView>
 
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
@@ -487,6 +498,14 @@ const styles = StyleSheet.create({
   ctas: {
     gap: 10,
     marginBottom: 12,
+  },
+  madeItLink: {
+    alignSelf: "center",
+    paddingVertical: 6,
+  },
+  madeItAction: {
+    fontFamily: fonts.bodySemiBold,
+    color: colors.cta.DEFAULT,
   },
   footnote: {
     fontFamily: fonts.body,
