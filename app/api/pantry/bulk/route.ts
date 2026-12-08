@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { db } from "@/lib/db";
+import { userProfiles } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import {
+  isPantryCategory,
+  serializeItem,
+  upsertPantryItem,
+  type PantryItemInput,
+} from "@/lib/pantry-upsert";
+
+const MAX_ITEMS = 60;
+
+async function getProfile(userId: string) {
+  return db
+    .select()
+    .from(userProfiles)
+    .where(eq(userProfiles.clerkUserId, userId))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
+}
+
+/** Validates one item from the request; returns null if it's unusable. */
+function parseItem(raw: unknown): PantryItemInput | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const name = typeof r.name === "string" ? r.name.trim() : "";
+  if (!name) return null;
+  if (typeof r.quantity !== "number" || !Number.isFinite(r.quantity) || r.quantity <= 0) {
+    return null;
+  }
+  return {
+    name,
+    quantity: r.quantity,
+    unit: typeof r.unit === "string" && r.unit.trim() ? r.unit : null,
+    category: isPantryCategory(r.category) ? r.category : undefined,
+  };
+}
+
+/**
+ * POST /api/pantry/bulk
+ * Adds several confirmed items at once (e.g. after a kitchen photo scan).
+ * Uses the same merge rules as POST /api/pantry.
+ * Body: { items: Array<{ name: string, quantity: number, unit?: string, category?: PantryCategory }> }
+ * Returns: { items, added, merged }
+ */
+export async function POST(request: Request) {
+  const { userId } = await auth();
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let body: { items?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    return NextResponse.json({ error: "Items are required" }, { status: 400 });
+  }
+  if (body.items.length > MAX_ITEMS) {
+    return NextResponse.json(
+      { error: `You can add up to ${MAX_ITEMS} items at once` },
+      { status: 400 }
+    );
+  }
+
+  const parsed = body.items.map(parseItem);
+  if (parsed.some((i) => i === null)) {
+    return NextResponse.json(
+      { error: "Every item needs a name and a quantity above 0" },
+      { status: 400 }
+    );
+  }
+
+  const profile = await getProfile(userId);
+  if (!profile) {
+    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  }
+
+  // One at a time, so two entries for the same item in this batch merge instead of duplicating
+  const results = [];
+  for (const input of parsed as PantryItemInput[]) {
+    results.push(await upsertPantryItem(profile.id, input));
+  }
+
+  // An item merged more than once in this batch appears once, with its final quantity
+  const byId = new Map(results.map((r) => [r.item.id, r.item]));
+  return NextResponse.json({
+    items: [...byId.values()].map(serializeItem),
+    added: results.filter((r) => !r.merged).length,
+    merged: results.filter((r) => r.merged).length,
+  });
+}

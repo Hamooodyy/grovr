@@ -3,9 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { userProfiles, pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-import { computeExpiry, computeStatus, getItemFreshness, inferCategory } from "@/lib/freshness";
-import { normalizeUnit } from "@/lib/units";
-import type { PantryCategory } from "@/lib/types";
+import { isPantryCategory, serializeItem, upsertPantryItem } from "@/lib/pantry-upsert";
 
 async function getProfile(userId: string) {
   return db
@@ -14,26 +12,6 @@ async function getProfile(userId: string) {
     .where(eq(userProfiles.clerkUserId, userId))
     .limit(1)
     .then((rows) => rows[0] ?? null);
-}
-
-const VALID_CATEGORIES = ["fridge", "spice", "pantry"];
-
-function serializeItem(item: typeof pantryItems.$inferSelect) {
-  const category = VALID_CATEGORIES.includes(item.category as string)
-    ? item.category
-    : inferCategory(item.canonicalName);
-  const { estimatedExpiry, status } = getItemFreshness({ ...item, category });
-  return {
-    id: item.id,
-    name: item.name,
-    canonicalName: item.canonicalName,
-    category,
-    quantity: item.quantity,
-    unit: item.unit,
-    addedAt: item.addedAt,
-    estimatedExpiry,
-    status,
-  };
 }
 
 /**
@@ -92,71 +70,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Quantity is required" }, { status: 400 });
   }
 
-  const canonicalName = name.toLowerCase().replace(/\s+/g, " ");
-  const category: PantryCategory = body.category ?? inferCategory(canonicalName);
-  const addedAt = new Date();
-  const estimatedExpiry = computeExpiry(addedAt, canonicalName, category);
-
   const profile = await getProfile(userId);
   if (!profile) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   }
 
-  // Check for existing items with the same canonical name
-  const rawUnit = body.unit ?? null;
-  const newUnit = rawUnit ? normalizeUnit(rawUnit) : null;
-  const existingRows = await db
-    .select()
-    .from(pantryItems)
-    .where(
-      and(
-        eq(pantryItems.userId, profile.id),
-        eq(pantryItems.canonicalName, canonicalName)
-      )
-    );
+  const result = await upsertPantryItem(profile.id, {
+    name,
+    quantity: body.quantity,
+    unit: typeof body.unit === "string" ? body.unit : null,
+    category: isPantryCategory(body.category) ? body.category : undefined,
+  });
 
-  const sameUnit = existingRows.find((r) => {
-    const existingNorm = r.unit ? normalizeUnit(r.unit) : null;
-    return existingNorm === newUnit;
-  }) ?? null;
-
-  // Same name AND same unit → merge quantities (or just return existing if no qty to add)
-  if (sameUnit) {
-    if (body.quantity != null) {
-      const mergedQty = (sameUnit.quantity ?? 0) + body.quantity;
-      await db
-        .update(pantryItems)
-        .set({ quantity: mergedQty, unit: newUnit ?? sameUnit.unit })
-        .where(eq(pantryItems.id, sameUnit.id));
-      const updated = { ...sameUnit, quantity: mergedQty };
-      return NextResponse.json({ item: serializeItem(updated), merged: true });
-    }
-    // No quantity provided — item already exists, skip duplicate insert
-    return NextResponse.json({ item: serializeItem(sameUnit), merged: true });
+  if (result.merged) {
+    return NextResponse.json({ item: serializeItem(result.item), merged: true });
   }
-
-  // Same name but different unit → insert but flag as duplicate
-  const hasDifferentUnit = existingRows.length > 0 && !sameUnit;
-
-  const inserted = await db
-    .insert(pantryItems)
-    .values({
-      userId: profile.id,
-      name,
-      canonicalName,
-      category,
-      quantity: body.quantity ?? null,
-      unit: newUnit, // already normalized
-      addedAt,
-      estimatedExpiry,
-      status: computeStatus(estimatedExpiry),
-    })
-    .returning();
-
   return NextResponse.json({
-    item: serializeItem(inserted[0]),
-    duplicate: hasDifferentUnit,
-    existingUnit: hasDifferentUnit ? (existingRows[0].unit ?? null) : null,
+    item: serializeItem(result.item),
+    duplicate: result.duplicate,
+    existingUnit: result.existingUnit,
   });
 }
 
