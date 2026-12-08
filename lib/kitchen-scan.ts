@@ -9,8 +9,12 @@ import OpenAI from "openai";
 import { normalizeUnit } from "@/lib/units";
 import type { PantryCategory } from "@/lib/types";
 
-/** Default vision model. To be compared against GPT-6.1 Sol on real photos before launch. */
-export const SCAN_MODEL = "gpt-6-luna";
+/**
+ * Vision model for scans. Picked over gpt-6-luna after a 51-photo eval (Dec 2026):
+ * Sol found far more items with specific names (Luna found 2 of ~60 jars in one spice photo),
+ * at ~16-18s and roughly 3-5¢ per scan. Re-run scripts/eval-kitchen-scan.ts before changing it.
+ */
+export const SCAN_MODEL = "gpt-6.1-sol";
 
 /** Units the AI may use: the same list as the Kitchen tab's unit picker. */
 export const SCAN_UNITS = [
@@ -31,7 +35,12 @@ export interface ScannedItem {
   quantity: number;
   unit: string;
   category: PantryCategory;
-  confidence: "high" | "low";
+  /**
+   * How sure the AI is about WHAT the item is (not how much there is):
+   * "sure" goes in the main list, "guess" goes in the review screen's "Take a look" section.
+   * Items it can't identify at all are left out.
+   */
+  confidence: "sure" | "guess";
 }
 
 const AREA_LABEL: Record<PantryCategory, string> = {
@@ -40,24 +49,34 @@ const AREA_LABEL: Record<PantryCategory, string> = {
   spice: "spice rack or spice drawer",
 };
 
+const AREA_NAME: Record<PantryCategory, string> = {
+  fridge: "fridge",
+  pantry: "pantry",
+  spice: "spice rack",
+};
+
 function buildPrompt(area: PantryCategory): string {
   return `You are helping someone fill in a kitchen inventory app. This photo shows their ${AREA_LABEL[area]}.
-List every food, drink, and cooking ingredient you can clearly see.
+List every food, drink, and cooking ingredient you can see inside it.
 
 RULES:
-- Only list items you can actually see. Do not guess what might be hidden behind other items or inside containers you can't identify.
+- Only list items inside the ${AREA_NAME[area]}. Skip anything outside it, such as items on a nearby counter or table.
+- Only list items you can actually see. Do not guess what might be hidden behind other items.
+- If you have no real idea what an item is (an unlabeled container, an unreadable jar, a bag you can't make out), leave it out entirely.
 - Skip anything that isn't food: appliances, dishes, empty containers, cleaning products, medicine, pet food.
 - "name" must be a plain grocery item name in lowercase, as it would appear on a shopping list. Leave out brand names.
   GOOD: "whole milk", "cheddar cheese", "soy sauce", "ground cumin", "eggs", "red bell pepper"
   BAD: "Kirkland organic milk", "sauce", "jar", "assorted vegetables"
-- Be as specific as the photo allows ("ground cinnamon", not "spice"). If you can only tell the general type, use the general name and set confidence to "low".
+- Be as specific as the photo allows ("ground cinnamon", not "spice").
 - List each distinct item once. Combine repeats: 3 apples is one entry with quantity 3.
 - quantity and unit describe how much they have:
   - If the package size is readable on the label, use it (e.g. 16 oz, 1 gallon, 32 fl oz).
   - Otherwise count packages or pieces with "ct" (e.g. 2 ct for two jars of salsa, 6 ct for six eggs).
   - Use "dozen" only for a full closed egg carton, "bunch" for bunches of herbs or greens, "head" for lettuce, cabbage, or garlic.
   - Each spice jar is 1 ct unless its size is readable.
-- confidence is "high" when the item is clearly identified, "low" when it is partly hidden, blurry, the label is unreadable, or you are unsure what it is.
+- confidence is ONLY about what the item is, never about how much there is:
+  - "sure": you can tell what it is (readable label, or unmistakable like eggs, lemons, cans of cola). Use "sure" even if the count or size is a rough estimate.
+  - "guess": you have a reasonable idea but could be wrong (e.g. a pink meat package that is probably chicken, a jar that is probably minced garlic, a half-readable spice label).
 - If the photo doesn't show any food, return an empty list.`;
 }
 
@@ -72,7 +91,7 @@ const RESPONSE_SCHEMA = {
           name: { type: "string" },
           quantity: { type: "number" },
           unit: { type: "string", enum: [...SCAN_UNITS] },
-          confidence: { type: "string", enum: ["high", "low"] },
+          confidence: { type: "string", enum: ["sure", "guess"] },
         },
         required: ["name", "quantity", "unit", "confidence"],
         additionalProperties: false,
@@ -109,13 +128,13 @@ function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
       ? Math.round(e.quantity * 100) / 100
       : 1;
     const unit = typeof e.unit === "string" ? normalizeUnit(e.unit) : "ct";
-    const confidence = e.confidence === "low" ? "low" : "high";
+    const confidence = e.confidence === "guess" ? "guess" : "sure";
 
     const key = `${name}|${unit}`;
     const existing = merged.get(key);
     if (existing) {
       existing.quantity = Math.round((existing.quantity + qty) * 100) / 100;
-      if (confidence === "low") existing.confidence = "low";
+      if (confidence === "guess") existing.confidence = "guess";
     } else {
       // Items go in the area the user photographed; they can change it on the review screen
       merged.set(key, { name, quantity: qty, unit, category: area, confidence });

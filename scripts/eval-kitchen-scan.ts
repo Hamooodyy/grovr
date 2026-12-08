@@ -9,19 +9,20 @@
  *
  * Usage (macOS, needs `sips` to resize photos like the app does):
  *   npx tsx --tsconfig tsconfig.json --env-file=.env.local scripts/eval-kitchen-scan.ts \
- *     "<evalDir>" [model1,model2]
+ *     "<evalDir>" [model1,model2] [photosPerArea]
  *
- * Writes <evalDir>/results/report.html and results.json.
+ * Models default to the app's SCAN_MODEL. photosPerArea runs only the first N photos
+ * (alphabetically) in each folder, for a cheaper check.
+ * Writes <evalDir>/results/<timestamp>/report.html and results.json.
  */
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { analyzeKitchenPhoto, type ScannedItem } from "@/lib/kitchen-scan";
+import { analyzeKitchenPhoto, SCAN_MODEL, type ScannedItem } from "@/lib/kitchen-scan";
 import type { PantryCategory } from "@/lib/types";
 
-const DEFAULT_MODELS = ["gpt-6-luna", "gpt-6.1-sol"];
 const MAX_EDGE = 1536; // same as the app will send
 const CONCURRENCY = 4;
 const IMAGE_EXT = /\.(jpe?g|png|webp|heic)$/i;
@@ -46,15 +47,16 @@ function areaFor(folderName: string): PantryCategory | null {
   return null;
 }
 
-function findPhotos(evalDir: string): Photo[] {
+function findPhotos(evalDir: string, perArea: number | null): Photo[] {
   const photos: Photo[] = [];
   for (const entry of readdirSync(evalDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const area = areaFor(entry.name);
     if (!area) continue;
     const dir = path.join(evalDir, entry.name);
-    for (const file of readdirSync(dir).sort()) {
-      if (IMAGE_EXT.test(file)) photos.push({ file: path.join(dir, file), area });
+    const files = readdirSync(dir).filter((f) => IMAGE_EXT.test(f)).sort();
+    for (const file of perArea ? files.slice(0, perArea) : files) {
+      photos.push({ file: path.join(dir, file), area });
     }
   }
   return photos;
@@ -114,11 +116,11 @@ function renderReport(
         const items = ok.flatMap((r) => r.items);
         const avgItems = ok.length ? (items.length / ok.length).toFixed(1) : "–";
         const avgSec = ok.length ? (ok.reduce((s, r) => s + r.seconds, 0) / ok.length).toFixed(1) : "–";
-        const lowPct = items.length
-          ? Math.round((items.filter((i) => i.confidence === "low").length / items.length) * 100)
+        const guessPct = items.length
+          ? Math.round((items.filter((i) => i.confidence === "guess").length / items.length) * 100)
           : 0;
         const errors = runs.length - ok.length;
-        return `<td>${avgItems} items · ${avgSec}s · ${lowPct}% unsure${errors ? ` · <b>${errors} failed</b>` : ""}</td>`;
+        return `<td>${avgItems} items · ${avgSec}s · ${guessPct}% to review${errors ? ` · <b>${errors} failed</b>` : ""}</td>`;
       });
       return `<tr><th>${escape(model)}</th>${cells.join("")}</tr>`;
     })
@@ -151,11 +153,11 @@ body{font:14px/1.4 -apple-system,system-ui,sans-serif;margin:24px;color:#222}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:8px;vertical-align:top;text-align:left}
 .photo{width:360px}.photo img{width:360px;border-radius:6px}.cap{color:#777;font-size:12px;word-break:break-all}
 h3{margin:0 0 6px;font-size:14px}h3 small{color:#777;font-weight:normal}
-ul{margin:0;padding-left:18px;columns:2}li span{color:#777}li.low{color:#b06000}
+ul{margin:0;padding-left:18px;columns:2}li span{color:#777}li.guess{color:#b06000}
 .err{color:#c00}.legend{color:#777}
 </style></head><body>
 <h1>Kitchen scan eval</h1>
-<p class="legend">${rows.length} photos from ${escape(evalDir)} · <span style="color:#b06000">orange = marked "not sure"</span> (would start unchecked on the review screen)</p>
+<p class="legend">${rows.length} photos from ${escape(evalDir)} · <span style="color:#b06000">orange = AI's guess</span> (goes in the review screen's "Take a look" section)</p>
 <h2>Summary (averages per photo)</h2>
 <table><tr><th></th><th>Fridge</th><th>Pantry</th><th>Spices</th></tr>${summaryRows}</table>
 <h2>Photos</h2>
@@ -166,15 +168,17 @@ ul{margin:0;padding-left:18px;columns:2}li span{color:#777}li.low{color:#b06000}
 async function main() {
   const evalDir = process.argv[2];
   if (!evalDir) {
-    console.error("Usage: eval-kitchen-scan.ts <evalDir> [model1,model2]");
+    console.error("Usage: eval-kitchen-scan.ts <evalDir> [model1,model2] [photosPerArea]");
     process.exit(1);
   }
-  const models = process.argv[3] ? process.argv[3].split(",") : DEFAULT_MODELS;
-  const outDir = path.join(evalDir, "results");
+  const models = process.argv[3] ? process.argv[3].split(",") : [SCAN_MODEL];
+  const perArea = process.argv[4] ? Number(process.argv[4]) : null;
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const outDir = path.join(evalDir, "results", stamp);
   mkdirSync(outDir, { recursive: true });
   const workDir = mkdtempSync(path.join(tmpdir(), "kitchen-eval-"));
 
-  const photos = findPhotos(evalDir);
+  const photos = findPhotos(evalDir, perArea);
   console.log(`${photos.length} photos × ${models.length} models`);
   const images = photos.map((p, i) => toAppJpeg(p.file, workDir, i));
 
