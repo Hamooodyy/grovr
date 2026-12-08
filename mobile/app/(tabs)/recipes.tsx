@@ -61,6 +61,7 @@ export default function RecipesScreen() {
   const [hasGenerated, setHasGeneratedState] = useState(cachedHasGenerated);
   const [filter, setFilter] = useState<Filter>("For you");
   const [cookbookQuery, setCookbookQuery] = useState("");
+  const [cookbookTab, setCookbookTab] = useState<"saved" | "cooked">("saved");
   const [feedbackMap, setFeedbackMap] = useState<Record<string, "like" | "dislike">>({});
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
@@ -371,37 +372,40 @@ export default function RecipesScreen() {
     return <View style={{ marginBottom: 10 }}>{card}</View>;
   }
 
-  // ── Cookbook: each saved recipe in exactly one section ──
+  // ── Cookbook: Saved (not cooked yet) and Cooked tabs ──
+  const savedOnly = saved.filter((r) => !r.cookedAt);
+  const cookedOnly = saved.filter((r) => !!r.cookedAt);
+  const tabRecipes = cookbookTab === "saved" ? savedOnly : cookedOnly;
   const query = cookbookQuery.trim().toLowerCase();
-  const searchedSaved = query
-    ? saved.filter(
+  const searched = query
+    ? tabRecipes.filter(
         (r) =>
           r.title.toLowerCase().includes(query) ||
           r.ingredients.some((i) => i.name.toLowerCase().includes(query))
       )
-    : saved;
-  const withNeed = searchedSaved.map((r) => ({ r, need: countKitchenMatches(r.ingredients, pantryData).need }));
-  const cookbookSections = [
-    {
-      title: "Ready to cook now",
-      data: withNeed.filter((x) => x.need === 0).map((x) => x.r),
-    },
-    {
-      title: "Want to cook",
-      data: withNeed
-        .filter((x) => x.need > 0 && !x.r.cookedAt)
-        .sort((a, b) => a.need - b.need)
-        .map((x) => x.r),
-    },
-    {
-      title: "Cooked before",
-      data: withNeed
-        .filter((x) => x.need > 0 && !!x.r.cookedAt)
-        .map((x) => x.r)
-        .sort((a, b) => (b.cookedAt ?? "").localeCompare(a.cookedAt ?? "")),
-    },
-  ].filter((section) => section.data.length > 0);
-  const showCookbookSearch = saved.length >= 6;
+    : tabRecipes;
+  const withNeed = searched.map((r) => ({ r, need: countKitchenMatches(r.ingredients, pantryData).need }));
+  const cookbookSections =
+    cookbookTab === "saved"
+      ? [
+          { title: "Ready to cook now", data: withNeed.filter((x) => x.need === 0).map((x) => x.r) },
+          {
+            title: "Want to cook",
+            data: withNeed
+              .filter((x) => x.need > 0)
+              .sort((a, b) => a.need - b.need)
+              .map((x) => x.r),
+          },
+        ].filter((section) => section.data.length > 0)
+      : searched.length > 0
+      ? [
+          {
+            title: "", // one list, most recently cooked first
+            data: [...searched].sort((a, b) => (b.cookedAt ?? "").localeCompare(a.cookedAt ?? "")),
+          },
+        ]
+      : [];
+  const showCookbookSearch = tabRecipes.length >= 6;
 
   return (
     <GestureHandlerRootView style={styles.container}>
@@ -420,6 +424,34 @@ export default function RecipesScreen() {
             />
           ))}
         </View>
+
+        {/* Saved / Cooked inside the Cookbook */}
+        {filter === "Cookbook" && (
+          <View style={styles.cookbookTabs}>
+            {(
+              [
+                { key: "saved", label: `Saved (${savedOnly.length})` },
+                { key: "cooked", label: `Cooked (${cookedOnly.length})` },
+              ] as const
+            ).map((t) => {
+              const active = cookbookTab === t.key;
+              return (
+                <Pressable
+                  key={t.key}
+                  onPress={() => {
+                    setCookbookTab(t.key);
+                    setCookbookQuery("");
+                  }}
+                  style={[styles.cookbookTab, active && styles.cookbookTabActive]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.cookbookTabText, active && styles.cookbookTabTextActive]}>{t.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </View>
 
       {filter === "Cookbook" ? (
@@ -427,11 +459,13 @@ export default function RecipesScreen() {
           sections={cookbookSections}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderCard}
-          renderSectionHeader={({ section }) => (
-            <View style={styles.cookbookSectionHead}>
-              <Text style={styles.cookbookHeader}>{section.title.toUpperCase()}</Text>
-            </View>
-          )}
+          renderSectionHeader={({ section }) =>
+            section.title ? (
+              <View style={styles.cookbookSectionHead}>
+                <Text style={styles.cookbookHeader}>{section.title.toUpperCase()}</Text>
+              </View>
+            ) : null
+          }
           ListHeaderComponent={
             showCookbookSearch ? (
               <TextInput
@@ -448,12 +482,18 @@ export default function RecipesScreen() {
           ListEmptyComponent={
             <View style={styles.emptyBlock}>
               <Text style={styles.emptyTitle}>
-                {saved.length === 0 ? "Your cookbook is empty" : "Nothing matches"}
+                {tabRecipes.length > 0
+                  ? "Nothing matches"
+                  : cookbookTab === "saved"
+                  ? "No saved recipes"
+                  : "Nothing cooked yet"}
               </Text>
               <Text style={styles.emptyBody}>
-                {saved.length === 0
+                {tabRecipes.length > 0
+                  ? "Try a different recipe or ingredient."
+                  : cookbookTab === "saved"
                   ? "Save recipes from For you or the chat and they'll show up here."
-                  : "Try a different recipe or ingredient."}
+                  : "Recipes you finish in Cook mode, or mark as cooked, show up here."}
               </Text>
             </View>
           }
@@ -576,6 +616,31 @@ const styles = StyleSheet.create({
   },
   askBar: {
     marginBottom: 14,
+  },
+  cookbookTabs: {
+    flexDirection: "row",
+    gap: 6,
+    marginTop: 12,
+    backgroundColor: colors.neutral[200],
+    borderRadius: radii.pill,
+    padding: 4,
+  },
+  cookbookTab: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    alignItems: "center",
+  },
+  cookbookTabActive: {
+    backgroundColor: colors.cta.DEFAULT,
+  },
+  cookbookTabText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.neutral[600],
+  },
+  cookbookTabTextActive: {
+    color: colors.bg,
   },
   cookbookSectionHead: {
     marginTop: 10,
