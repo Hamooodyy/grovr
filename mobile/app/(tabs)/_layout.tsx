@@ -1,6 +1,7 @@
 import { Tabs } from "expo-router";
 import { View, StyleSheet } from "react-native";
-import { Home, UtensilsCrossed, ShoppingCart, Leaf, User } from "lucide-react-native";
+import { Home, ShoppingCart, Leaf, User } from "lucide-react-native";
+import { CookTabButton } from "../../components/CookTabButton";
 import { colors, fonts, layout } from "../../lib/theme";
 
 const ICON_SIZE = 23;
@@ -45,14 +46,21 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="recipes"
+        name="pantry"
         options={{
-          title: "Recipes",
+          title: "My kitchen",
           tabBarIcon: ({ focused }) => (
             <View style={focused ? styles.activePill : undefined}>
-              <UtensilsCrossed size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
+              <Leaf size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
             </View>
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="recipes"
+        options={{
+          title: "Cook",
+          tabBarButton: (props) => <CookTabButton {...props} />,
         }}
       />
       <Tabs.Screen
@@ -62,17 +70,6 @@ export default function TabLayout() {
           tabBarIcon: ({ focused }) => (
             <View style={focused ? styles.activePill : undefined}>
               <ShoppingCart size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
-            </View>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="pantry"
-        options={{
-          title: "My kitchen",
-          tabBarIcon: ({ focused }) => (
-            <View style={focused ? styles.activePill : undefined}>
-              <Leaf size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
             </View>
           ),
         }}

@@ -61,3 +61,19 @@ export function countKitchenMatches(
   }
   return { inKitchen, need: ingredients.length - inKitchen };
 }
+
+/**
+ * Why a recipe is a good pick right now: "Uses your spinach · use soon" for the
+ * most urgent kitchen item it uses, or null if it uses nothing that's expiring.
+ */
+export function expiringReason(
+  ingredients: RecipeIngredient[],
+  pantry: PantryItemResponse[]
+): string | null {
+  const matches = ingredients
+    .map((i) => findPantryMatch(i.name, pantry))
+    .filter((m): m is PantryItemResponse => !!m && (m.status === "urgent" || m.status === "use_soon"));
+  const best = matches.find((m) => m.status === "urgent") ?? matches[0];
+  if (!best) return null;
+  return `Uses your ${best.name} · ${best.status === "urgent" ? "use today" : "use soon"}`;
+}

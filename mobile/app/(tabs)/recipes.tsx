@@ -9,6 +9,7 @@ import {
   StyleSheet,
   FlatList,
   SectionList,
+  TextInput,
   ActivityIndicator,
   Animated,
   Modal,
@@ -31,13 +32,13 @@ import {
 } from "../../lib/api";
 import { countKitchenMatches } from "../../lib/ingredients";
 import { colors, fonts, type as typ, radii, shadows, layout } from "../../lib/theme";
-import { Card } from "../../components/Card";
-import { Tag } from "../../components/Tag";
 import { Chip } from "../../components/Chip";
 import { Button } from "../../components/Button";
 import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
+import { RecipeCard } from "../../components/RecipeCard";
+import { AskBar } from "../../components/AskBar";
 
-const FILTERS = ["For you", "My cookbook"] as const;
+const FILTERS = ["For you", "Cookbook"] as const;
 type Filter = (typeof FILTERS)[number];
 
 const LOADING_STAGES = [
@@ -62,6 +63,7 @@ export default function RecipesScreen() {
   const [loading, setLoading] = useState(false);
   const [hasGenerated, setHasGeneratedState] = useState(cachedHasGenerated);
   const [filter, setFilter] = useState<Filter>("For you");
+  const [cookbookQuery, setCookbookQuery] = useState("");
   const [feedbackMap, setFeedbackMap] = useState<Record<string, "like" | "dislike">>({});
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
@@ -184,7 +186,7 @@ export default function RecipesScreen() {
     }
   }
 
-  // Saved recipes move to My cookbook — swap each one out of For you for a fresh pick
+  // Saved recipes move to the Cookbook — swap each one out of For you for a fresh pick
   async function replaceSavedForYou(savedTitles: string[]) {
     const savedSet = new Set(savedTitles);
     // cachedRecipes is always current, unlike the `recipes` captured by the focus callback
@@ -234,12 +236,6 @@ export default function RecipesScreen() {
       });
     }
   }
-
-  // Filter logic
-  const allRecipes: (RecipeResponse | SavedRecipeResponse)[] =
-    filter === "My cookbook" ? saved : recipes;
-
-  const filtered = allRecipes;
 
   function openDetail(recipe: RecipeResponse | SavedRecipeResponse) {
     router.push({
@@ -347,123 +343,122 @@ export default function RecipesScreen() {
     item: RecipeResponse | SavedRecipeResponse;
     index: number;
   }) {
-    // Counts from the live kitchen (same rules as Home and recipe detail)
-    const { inKitchen, need: needMore } = countKitchenMatches(item.ingredients, pantryData);
-
-    const isSaved = filter === "My cookbook";
+    const isSaved = filter === "Cookbook";
     const isCooked = isSaved && !!(item as SavedRecipeResponse).cookedAt;
 
-    const cardContent = (
-      <Pressable onPress={() => openDetail(item)}>
-        <Card elevation="sm" style={styles.recipeCard}>
-          <View style={styles.cardHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              <Text style={styles.cardMeta}>
-                {item.cookTime} · {item.difficulty} · {item.servings} servings
-              </Text>
-            </View>
-            {isCooked ? null : isSaved ? (
-              <Pressable
-                style={styles.cookedBtn}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleCooked(item as SavedRecipeResponse);
-                }}
-                hitSlop={6}
-              >
-                <Text style={styles.cookedBtnText}>Cooked?</Text>
-              </Pressable>
-            ) : (
-              <View style={styles.feedbackIcons}>
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleForYouFeedback(item.title, "dislike");
-                  }}
-                  hitSlop={6}
-                >
-                  <ThumbsDown
-                    size={18}
-                    strokeWidth={2}
-                    color={feedbackMap[item.title] === "dislike" ? colors.cta.DEFAULT : colors.neutral[400]}
-                    fill={feedbackMap[item.title] === "dislike" ? colors.cta.DEFAULT : "none"}
-                  />
-                </Pressable>
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleForYouFeedback(item.title, "like");
-                  }}
-                  hitSlop={6}
-                >
-                  <ThumbsUp
-                    size={18}
-                    strokeWidth={2}
-                    color={feedbackMap[item.title] === "like" ? colors.cta.DEFAULT : colors.neutral[400]}
-                    fill={feedbackMap[item.title] === "like" ? colors.cta.DEFAULT : "none"}
-                  />
-                </Pressable>
-              </View>
-            )}
-          </View>
-          <View style={styles.cardTags}>
-            <Tag
-              label={`${inKitchen} in your kitchen`}
-              variant="accent2"
-            />
-            <Tag
-              label={needMore > 0 ? `Need ${needMore} more` : "You have everything"}
-              variant={needMore > 0 ? "accent" : "accent2"}
-            />
-          </View>
-        </Card>
+    const action = isCooked ? (
+      <Pressable
+        style={styles.cookAgainBtn}
+        onPress={(e) => {
+          e.stopPropagation();
+          openDetail(item);
+        }}
+        hitSlop={6}
+      >
+        <Text style={styles.cookAgainText}>Cook again</Text>
       </Pressable>
+    ) : isSaved ? (
+      <Pressable
+        style={styles.cookedBtn}
+        onPress={(e) => {
+          e.stopPropagation();
+          handleCooked(item as SavedRecipeResponse);
+        }}
+        hitSlop={6}
+      >
+        <Text style={styles.cookedBtnText}>Cooked?</Text>
+      </Pressable>
+    ) : (
+      <View style={styles.feedbackIcons}>
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            handleForYouFeedback(item.title, "dislike");
+          }}
+          hitSlop={6}
+        >
+          <ThumbsDown
+            size={18}
+            strokeWidth={2}
+            color={feedbackMap[item.title] === "dislike" ? colors.cta.DEFAULT : colors.neutral[400]}
+            fill={feedbackMap[item.title] === "dislike" ? colors.cta.DEFAULT : "none"}
+          />
+        </Pressable>
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            handleForYouFeedback(item.title, "like");
+          }}
+          hitSlop={6}
+        >
+          <ThumbsUp
+            size={18}
+            strokeWidth={2}
+            color={feedbackMap[item.title] === "like" ? colors.cta.DEFAULT : colors.neutral[400]}
+            fill={feedbackMap[item.title] === "like" ? colors.cta.DEFAULT : "none"}
+          />
+        </Pressable>
+      </View>
+    );
+
+    const card = (
+      <RecipeCard recipe={item} pantry={pantryData} onPress={() => openDetail(item)} action={action} />
     );
 
     if (!isSaved) {
       return (
         <View style={{ marginBottom: 10 }}>
-          <Swipeable
-            renderLeftActions={() => renderSwipeAction(index)}
-            overshootLeft={false}
-          >
-            {cardContent}
+          <Swipeable renderLeftActions={() => renderSwipeAction(index)} overshootLeft={false}>
+            {card}
           </Swipeable>
         </View>
       );
     }
-
-    return <View style={{ marginBottom: 10 }}>{cardContent}</View>;
+    return <View style={{ marginBottom: 10 }}>{card}</View>;
   }
 
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <Text style={styles.loadingText}>{LOADING_STAGES[loadingStage]}</Text>
-        <View style={styles.progressBg}>
-          <Animated.View
-            style={[
-              styles.progressFill,
-              {
-                width: progressAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ["0%", "100%"],
-                }),
-              },
-            ]}
-          />
-        </View>
-      </View>
-    );
-  }
+  // ── Cookbook: each saved recipe in exactly one section ──
+  const query = cookbookQuery.trim().toLowerCase();
+  const searchedSaved = query
+    ? saved.filter(
+        (r) =>
+          r.title.toLowerCase().includes(query) ||
+          r.ingredients.some((i) => i.name.toLowerCase().includes(query))
+      )
+    : saved;
+  const withNeed = searchedSaved.map((r) => ({ r, need: countKitchenMatches(r.ingredients, pantryData).need }));
+  const cookbookSections = [
+    {
+      title: "Ready to cook now",
+      hint: "You have everything for these.",
+      data: withNeed.filter((x) => x.need === 0).map((x) => x.r),
+    },
+    {
+      title: "Want to cook",
+      hint: "Missing a few things.",
+      data: withNeed
+        .filter((x) => x.need > 0 && !x.r.cookedAt)
+        .sort((a, b) => a.need - b.need)
+        .map((x) => x.r),
+    },
+    {
+      title: "Cooked before",
+      hint: "",
+      data: withNeed
+        .filter((x) => x.need > 0 && !!x.r.cookedAt)
+        .map((x) => x.r)
+        .sort((a, b) => (b.cookedAt ?? "").localeCompare(a.cookedAt ?? "")),
+    },
+  ].filter((section) => section.data.length > 0);
+  const showCookbookSearch = saved.length >= 6;
 
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Recipes</Text>
+        <Text style={styles.title}>Cook</Text>
+        <AskBar style={styles.askBar} />
 
-        {/* Filter chips */}
+        {/* For you / Cookbook */}
         <View style={styles.filterRow}>
           {FILTERS.map((f) => (
             <Chip
@@ -477,47 +472,82 @@ export default function RecipesScreen() {
         </View>
       </View>
 
-      {!hasGenerated && filtered.length === 0 && loadError && filter === "For you" ? (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>Couldn't load recipes</Text>
-          <Button title="Try again" onPress={handleGenerate} style={{ marginTop: 12 }} />
-        </View>
-      ) : !hasGenerated && filtered.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>No results</Text>
-          <Text style={styles.emptyBody}>
-            Try a different filter.
-          </Text>
-        </View>
-      ) : filter === "My cookbook" ? (
+      {filter === "Cookbook" ? (
         <SectionList
-          sections={[
-            { title: "Not cooked yet", data: saved.filter((r) => !r.cookedAt) },
-            { title: "Cooked", data: saved.filter((r) => r.cookedAt) },
-          ].filter((section) => section.data.length > 0)}
+          sections={cookbookSections}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderCard}
           renderSectionHeader={({ section }) => (
-            <Text style={styles.cookbookHeader}>{section.title.toUpperCase()}</Text>
+            <View style={styles.cookbookSectionHead}>
+              <Text style={styles.cookbookHeader}>{section.title.toUpperCase()}</Text>
+              {section.hint ? <Text style={styles.cookbookHint}>{section.hint}</Text> : null}
+            </View>
           )}
+          ListHeaderComponent={
+            showCookbookSearch ? (
+              <TextInput
+                value={cookbookQuery}
+                onChangeText={setCookbookQuery}
+                placeholder="Search my cookbook..."
+                placeholderTextColor={colors.neutral[500]}
+                style={styles.searchInput}
+                clearButtonMode="while-editing"
+                returnKeyType="search"
+              />
+            ) : null
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyBlock}>
+              <Text style={styles.emptyTitle}>
+                {saved.length === 0 ? "Your cookbook is empty" : "Nothing matches"}
+              </Text>
+              <Text style={styles.emptyBody}>
+                {saved.length === 0
+                  ? "Save recipes from For you or the chat and they'll show up here."
+                  : "Try a different recipe or ingredient."}
+              </Text>
+            </View>
+          }
           stickySectionHeadersEnabled={false}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.listContent}
         />
+      ) : loading ? (
+        <View style={styles.center}>
+          <Text style={styles.loadingText}>{LOADING_STAGES[loadingStage]}</Text>
+          <View style={styles.progressBg}>
+            <Animated.View
+              style={[
+                styles.progressFill,
+                {
+                  width: progressAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ["0%", "100%"],
+                  }),
+                },
+              ]}
+            />
+          </View>
+        </View>
+      ) : recipes.length === 0 ? (
+        <View style={styles.center}>
+          <Text style={styles.emptyTitle}>{loadError ? "Couldn't load recipes" : "No recipes yet"}</Text>
+          <Button
+            title={loadError ? "Try again" : "Get recipes"}
+            onPress={handleGenerate}
+            style={{ marginTop: 12 }}
+          />
+        </View>
       ) : (
         <FlatList
-          data={filtered}
-          keyExtractor={(item, i) =>
-            "id" in item ? String(item.id) : `${item.title}-${i}`
-          }
+          data={recipes}
+          keyExtractor={(item, i) => `${item.title}-${i}`}
           renderItem={renderCard}
           contentContainerStyle={styles.listContent}
           ListFooterComponent={
             hasGenerated ? (
               <View style={styles.regenerateFooter}>
-                <Button
-                  title="Regenerate recipes"
-                  onPress={handleGenerate}
-                />
+                <Button title="Regenerate recipes" onPress={handleGenerate} />
               </View>
             ) : null
           }
@@ -627,32 +657,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 16,
   },
-  recipeCard: {
-    padding: 16,
-    paddingHorizontal: 18,
-    gap: 7,
-  },
-  cardTitle: {
-    ...typ.cardTitle,
-    color: colors.text,
-  },
-  cardMeta: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 14,
-    color: "rgba(32, 30, 29, 0.5)",
-  },
-  cardTags: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
   // Card header with cooked button
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-  },
   feedbackIcons: {
     flexDirection: "row",
     alignItems: "center",
@@ -670,6 +675,49 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
     color: colors.bg,
+  },
+  cookAgainBtn: {
+    borderWidth: 1.5,
+    borderColor: colors.cta.DEFAULT,
+    borderRadius: radii.pill,
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    marginTop: 2,
+  },
+  cookAgainText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+    color: colors.cta.DEFAULT,
+  },
+  askBar: {
+    marginBottom: 14,
+  },
+  cookbookSectionHead: {
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  cookbookHint: {
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.neutral[600],
+    marginTop: 2,
+  },
+  searchInput: {
+    minHeight: 46,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    borderRadius: radii.pill,
+    paddingHorizontal: 18,
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.text,
+    marginBottom: 6,
+  },
+  emptyBlock: {
+    alignItems: "center",
+    paddingTop: 40,
+    paddingHorizontal: 24,
   },
   // Feedback sheet
   sheetOverlay: {
