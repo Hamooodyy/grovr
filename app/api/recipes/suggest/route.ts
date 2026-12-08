@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import OpenAI from "openai";
 import { db } from "@/lib/db";
-import { userProfiles, userFoodPreferences, pantryItems, recipeFeedback } from "@/lib/db/schema";
+import { userProfiles } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { getItemFreshness } from "@/lib/freshness";
+import { INGREDIENT_FORMAT_RULES, loadRecipeContext } from "@/lib/recipe-context";
 
 // gpt-6-luna takes ~20-35s for a 4-recipe batch, so allow up to 60s on Vercel
 export const maxDuration = 60;
@@ -55,55 +55,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   }
 
-  // Fetch pantry, preferences, and feedback in parallel
-  const [items, preferences, feedback] = await Promise.all([
-    db.select().from(pantryItems).where(eq(pantryItems.userId, profile.id)),
-    db.select().from(userFoodPreferences).where(eq(userFoodPreferences.userId, profile.id)),
-    db.select().from(recipeFeedback).where(eq(recipeFeedback.userId, profile.id)),
-  ]);
-
-  const likes = preferences.filter((p) => p.type === "like").map((p) => p.preference);
-  const dislikes = preferences.filter((p) => p.type === "dislike").map((p) => p.preference);
-  const restrictions = preferences.filter((p) => p.type === "restriction").map((p) => p.preference);
-
-  const likedRecipes = feedback.filter((f) => f.feedback === "like").map((f) => f.recipeTitle);
-  const dislikedRecipes = feedback
-    .filter((f) => f.feedback === "dislike")
-    .map((f) => (f.reason ? `${f.recipeTitle} — reason: ${f.reason}` : f.recipeTitle));
-
-  // Build pantry summary — exclude expired items entirely
-  const pantryList = items
-    .map((item) => ({ item, status: getItemFreshness(item).status }))
-    .filter(({ status }) => status !== "expired")
-    .map(({ item, status }) => {
-      const qty = item.quantity && item.unit ? `${item.quantity} ${item.unit}` : "";
-      const urgency =
-        status === "urgent" ? " [USE TODAY]" :
-        status === "use_soon" ? " [use soon]" : "";
-      return `- ${item.name}${qty ? ` (${qty})` : ""}${urgency}`;
-    });
-
-  const servings = profile.servingSize === "5_plus" ? "5+"
-    : profile.servingSize === "3_4" ? "3-4"
-    : profile.servingSize ?? "2";
-
-  const cookTimeMap: Record<string, string> = {
-    "15_20": "quick meals under 20 minutes",
-    "30": "about 30 minutes",
-    "enjoy": "45-60 minutes (enjoys cooking)",
-    "depends": "flexible",
-  };
-  const cookTimes = (profile.cookingTimes ?? [])
-    .map((t) => cookTimeMap[t] ?? t)
-    .join(", ");
-
-  const frequencyMap: Record<string, string> = {
-    daily: "every day",
-    few_times: "a few times a week",
-    once_twice: "once or twice a week",
-    not_often: "not very often",
-  };
-  const frequency = frequencyMap[profile.cookingFrequency ?? ""] ?? "a few times a week";
+  const {
+    likes,
+    dislikes,
+    restrictions,
+    likedRecipes,
+    dislikedRecipes,
+    pantryList,
+    servings,
+    cookTimes,
+    frequency,
+  } = await loadRecipeContext(profile);
 
   const prompt = `You are a home cooking assistant. Suggest ${recipeCount} delicious, real-world ${mealType} recipes that the user would actually want to cook.
 The user is looking for ${mealType} ideas right now. All recipes should be appropriate for ${mealType}.
@@ -138,16 +100,7 @@ ${pantryList.length === 0 ? `- The kitchen is empty, so ALL ${recipeCount} recip
 - Recipes ${Math.floor(recipeCount / 2) + 1}-${recipeCount}: DISCOVERY recipes. These must IGNORE the kitchen inventory entirely. Suggest completely new dishes with ingredients the user does NOT already have. Think of these as "what if you tried something totally different." Do not force-include pantry items in these — treat them as if the kitchen is empty and recommend based only on their cuisine preferences and cooking style
 `}- Vary proteins, cuisines, and cooking styles across all ${recipeCount} recipes
 
-INGREDIENT FORMATTING (critical):
-- "name" must be a plain grocery item name — exactly what you'd see on a shelf or shopping list
-  GOOD: "red bell pepper", "chicken breast", "cheddar cheese", "yellow onion"
-  BAD: "assorted bell peppers, sliced", "boneless skinless chicken breast, cubed", "freshly grated parmesan"
-- NO prep instructions in the name (no "diced", "sliced", "minced", "chopped", "grated", "cubed", etc.)
-- NO descriptive modifiers like "fresh", "assorted", "quality", "good". Only include modifiers that distinguish the product (e.g. "red bell pepper" vs "green bell pepper")
-- If a recipe needs multiple colors/types, list each as a separate ingredient with its own quantity (e.g. 1 red bell pepper + 1 green bell pepper, NOT "2 assorted bell peppers")
-- "quantity" must be a number as a string (e.g. "1", "0.5", "2")
-- "unit" must be one of: ct, oz, lbs, g, tsp, tbsp, cup, fl oz, pint, quart, gallon, mL, L, clove, slice, can, stick, head, sprig, dozen, bunch
-- Prep details (slicing, dicing, marinating) belong in the instructions, NOT in the ingredient name
+${INGREDIENT_FORMAT_RULES}
 
 Return ONLY valid JSON matching this schema:
 {

@@ -118,6 +118,10 @@ function AuthGate() {
         />
         {/* Swipe-back off so a stray swipe can't discard a scan mid-review; the Back button asks first */}
         <Stack.Screen
+          name="recipe-chat"
+          options={{ presentation: "card" }}
+        />
+        <Stack.Screen
           name="kitchen-scan"
           options={{ presentation: "card", gestureEnabled: false }}
         />

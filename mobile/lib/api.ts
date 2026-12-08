@@ -225,6 +225,52 @@ export async function suggestRecipes(
   });
 }
 
+// ── Recipe chat ──
+
+/** A chat recipe card: same as a recipe, but steps load when it's opened. */
+export type ChatRecipe = Omit<RecipeResponse, "instructions"> & { instructions?: string[] };
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+  /** For assistant turns: recipes shown, so follow-ups like "the first one but spicier" work */
+  recipes?: ChatRecipe[];
+}
+
+/**
+ * Sends the conversation so far; returns the assistant's reply and up to 3 recipes.
+ * Throws ApiError with code "limit_reached" or "chat_failed".
+ */
+export async function sendRecipeChat(
+  token: string,
+  turns: ChatTurn[]
+): Promise<{ reply: string; recipes: ChatRecipe[]; remaining: number | null }> {
+  const messages = turns.map((t) => ({
+    role: t.role,
+    content: t.content,
+    recipes: t.recipes?.map((r) => ({ title: r.title, ingredients: r.ingredients.map((i) => i.name) })),
+  }));
+  return apiFetch("/api/recipes/chat", token, {
+    method: "POST",
+    body: JSON.stringify({ messages, localHour: new Date().getHours(), localDate: localDateString() }),
+  });
+}
+
+export async function getChatQuota(token: string): Promise<ScanQuota> {
+  return apiFetch(`/api/recipes/chat?localDate=${localDateString()}`, token);
+}
+
+/** Step-by-step instructions for a chat recipe, fetched when it's opened. */
+export async function getRecipeSteps(
+  token: string,
+  recipe: ChatRecipe
+): Promise<{ instructions: string[] }> {
+  return apiFetch("/api/recipes/details", token, {
+    method: "POST",
+    body: JSON.stringify({ recipe }),
+  });
+}
+
 export async function getSavedRecipes(
   token: string
 ): Promise<{ recipes: SavedRecipeResponse[] }> {

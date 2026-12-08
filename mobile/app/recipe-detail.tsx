@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   ScrollView,
   Pressable,
   StyleSheet,
+  ActivityIndicator,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "@clerk/expo";
@@ -17,6 +18,7 @@ import {
   deductPantryItems,
   saveRecipe,
   markRecipeCooked,
+  getRecipeSteps,
 } from "../lib/api";
 import { colors, fonts, type as typ, radii, layout } from "../lib/theme";
 import { getIngredientStatus, type IngredientStatus } from "../lib/ingredients";
@@ -38,7 +40,20 @@ export default function RecipeDetailScreen() {
   const router = useRouter();
   const { getToken } = useAuth();
   const params = useLocalSearchParams<{ recipe: string }>();
-  const recipe = parseRecipe(params.recipe);
+  // Parsed once per recipe (not every render), so the effects below don't re-run on each render
+  const baseRecipe = useMemo(() => parseRecipe(params.recipe), [params.recipe]);
+
+  // Recipes from the chat arrive without steps; they're fetched when the recipe is opened
+  const hasOwnSteps = (baseRecipe?.instructions?.length ?? 0) > 0;
+  const [steps, setSteps] = useState<string[] | null>(hasOwnSteps ? baseRecipe!.instructions : null);
+  const [stepsError, setStepsError] = useState(false);
+  const [stepsAttempt, setStepsAttempt] = useState(0);
+  const stepsLoading = steps === null && !stepsError;
+
+  const recipe = useMemo(
+    () => (baseRecipe ? { ...baseRecipe, instructions: steps ?? [] } : null),
+    [baseRecipe, steps]
+  );
 
   const [toast, setToast] = useState("");
   const [addingToList, setAddingToList] = useState(false);
@@ -50,7 +65,26 @@ export default function RecipeDetailScreen() {
   getTokenRef.current = getToken;
 
   useEffect(() => {
-    if (!recipe) return;
+    if (!baseRecipe || hasOwnSteps) return;
+    let cancelled = false;
+    setStepsError(false);
+    (async () => {
+      try {
+        const token = await getTokenRef.current();
+        if (!token) throw new Error("Not signed in");
+        const data = await getRecipeSteps(token, baseRecipe);
+        if (!cancelled) setSteps(data.instructions);
+      } catch {
+        if (!cancelled) setStepsError(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [baseRecipe, hasOwnSteps, stepsAttempt]);
+
+  useEffect(() => {
+    if (!baseRecipe) return;
     async function loadPantry() {
       try {
         const token = await getTokenRef.current();
@@ -61,7 +95,7 @@ export default function RecipeDetailScreen() {
       } catch { /* ignore */ }
     }
     loadPantry();
-  }, [recipe]);
+  }, [baseRecipe]);
 
   if (!recipe) {
     return (
@@ -236,7 +270,28 @@ export default function RecipeDetailScreen() {
           </View>
         )}
 
-        {/* Method */}
+        {/* Method: chat recipes load their steps here */}
+        {stepsLoading && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Method</Text>
+            <View style={styles.stepsLoading}>
+              <ActivityIndicator color={colors.cta.DEFAULT} />
+              <Text style={styles.stepsLoadingText}>Writing the steps...</Text>
+            </View>
+          </View>
+        )}
+        {stepsError && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Method</Text>
+            <Text style={styles.stepsLoadingText}>Couldn't load the steps.</Text>
+            <Button
+              title="Try again"
+              variant="secondary"
+              onPress={() => setStepsAttempt((n) => n + 1)}
+              style={{ marginTop: 10 }}
+            />
+          </View>
+        )}
         {recipe.instructions && recipe.instructions.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Method</Text>
@@ -262,13 +317,13 @@ export default function RecipeDetailScreen() {
                 : "Save recipe"
             }
             onPress={handleAddMissing}
-            disabled={addingToList}
+            disabled={addingToList || stepsLoading || stepsError}
           />
           <Button
             title={cooking ? "Updating..." : "I cooked this"}
             variant="secondary"
             onPress={handleCooked}
-            disabled={cooking}
+            disabled={cooking || stepsLoading || stepsError}
           />
         </View>
 
@@ -283,6 +338,17 @@ export default function RecipeDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  stepsLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+  },
+  stepsLoadingText: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.neutral[600],
+  },
   container: {
     flex: 1,
     backgroundColor: colors.bg,

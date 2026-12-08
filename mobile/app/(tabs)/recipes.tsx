@@ -5,7 +5,6 @@ import * as Haptics from "expo-haptics";
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   StyleSheet,
   FlatList,
@@ -63,8 +62,6 @@ export default function RecipesScreen() {
   const [loading, setLoading] = useState(false);
   const [hasGenerated, setHasGeneratedState] = useState(cachedHasGenerated);
   const [filter, setFilter] = useState<Filter>("For you");
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
   const [feedbackMap, setFeedbackMap] = useState<Record<string, "like" | "dislike">>({});
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
@@ -238,34 +235,7 @@ export default function RecipesScreen() {
     }
   }
 
-  async function handleIngredientSearch() {
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    setSearching(true);
-    setFilter("For you");
-    startLoadingAnimation();
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const token = await getTokenRef.current();
-      if (!token) throw new Error("Not signed in");
-      const data = await suggestRecipes(token, { ingredient: trimmed });
-      finishLoadingAnimation();
-      await new Promise((r) => setTimeout(r, 400));
-      setRecipes(data.recipes);
-      setHasGenerated(true);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-      setSearching(false);
-      setLoadingStage(0);
-      progressAnim.setValue(0);
-    }
-  }
-
-  // Filter + search logic
+  // Filter logic
   const allRecipes: (RecipeResponse | SavedRecipeResponse)[] =
     filter === "My cookbook" ? saved : recipes;
 
@@ -493,17 +463,6 @@ export default function RecipesScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Recipes</Text>
 
-        {/* Ingredient search — submit to generate recipes */}
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={handleIngredientSearch}
-          placeholder="Search by ingredient..."
-          placeholderTextColor={colors.neutral[500]}
-          style={styles.searchInput}
-          returnKeyType="search"
-        />
-
         {/* Filter chips */}
         <View style={styles.filterRow}>
           {FILTERS.map((f) => (
@@ -527,7 +486,7 @@ export default function RecipesScreen() {
         <View style={styles.center}>
           <Text style={styles.emptyTitle}>No results</Text>
           <Text style={styles.emptyBody}>
-            Try a different search or filter.
+            Try a different filter.
           </Text>
         </View>
       ) : filter === "My cookbook" ? (
@@ -635,18 +594,6 @@ const styles = StyleSheet.create({
     ...typ.h2,
     color: colors.text,
     marginBottom: 6,
-  },
-  searchInput: {
-    minHeight: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 12,
   },
   filterRow: {
     flexDirection: "row",
