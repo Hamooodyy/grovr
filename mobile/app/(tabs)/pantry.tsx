@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { useCallback, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Picker } from "@react-native-picker/picker";
 import * as Haptics from "expo-haptics";
 import {
@@ -17,6 +17,7 @@ import {
   Platform,
 } from "react-native";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
+import { Camera } from "lucide-react-native";
 import {
   getPantryItems,
   addPantryItem,
@@ -29,6 +30,8 @@ import { Chip } from "../../components/Chip";
 import { Tag } from "../../components/Tag";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
+import { QUANTITIES, UNITS, quantityOptions } from "../../lib/pantry-options";
+import { takeFlash } from "../../lib/flash";
 
 const CATEGORY_ORDER = ["fridge", "spice", "pantry"] as const;
 
@@ -41,19 +44,19 @@ const CATEGORY_META: Record<string, {
   fridge: {
     label: "Fridge",
     emptyTitle: "Nothing in the fridge yet.",
-    emptyBody: "Tap + Add to get started.",
+    emptyBody: "Snap a photo to add everything at once, or tap + Add.",
     addTitle: "Add to fridge",
   },
   spice: {
     label: "Spice rack",
     emptyTitle: "No spices yet.",
-    emptyBody: "Tap + Add to get started.",
+    emptyBody: "Snap a photo to add everything at once, or tap + Add.",
     addTitle: "Add to spice rack",
   },
   pantry: {
     label: "Pantry",
     emptyTitle: "Pantry is empty.",
-    emptyBody: "Tap + Add to get started.",
+    emptyBody: "Snap a photo to add everything at once, or tap + Add.",
     addTitle: "Add to pantry",
   },
 };
@@ -65,19 +68,9 @@ const STATUS_TAG: Record<string, { label: string; variant: "accent" | "accent2" 
   expired: { label: "Expired", variant: "neutral" },
 };
 
-const QUANTITIES = [
-  0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32, 48, 64,
-];
-
-const UNITS = [
-  "ct",
-  "oz", "lbs", "g",
-  "tsp", "tbsp", "cup", "fl oz", "pint", "quart", "gallon", "mL", "L",
-  "clove", "slice", "can", "stick", "head", "sprig",
-  "dozen", "bunch",
-];
 
 export default function PantryScreen() {
+  const router = useRouter();
   const { getToken, sessionId } = useAuth();
   const [items, setItems] = useState<PantryItemResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,8 +105,20 @@ export default function PantryScreen() {
   }, []);
 
   useFocusEffect(
-    useCallback(() => { if (sessionId) fetchItems(); }, [fetchItems, sessionId])
+    useCallback(() => {
+      if (sessionId) fetchItems();
+      // Coming back from a photo scan: confirm what was added and show that area
+      const flash = takeFlash();
+      if (flash) {
+        setToast(flash.message);
+        if (flash.area) setActiveTab(flash.area);
+      }
+    }, [fetchItems, sessionId])
   );
+
+  function openScan() {
+    router.push("/kitchen-scan");
+  }
 
   function getCategory(item: PantryItemResponse): string {
     return CATEGORY_ORDER.includes(item.category as typeof CATEGORY_ORDER[number])
@@ -286,12 +291,22 @@ export default function PantryScreen() {
                 : "Add a few items to get started."}
             </Text>
           </View>
-          <Pressable
-            style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.7 }]}
-            onPress={() => { setNewName(""); setPickerQty(1); setPickerUnit("ct"); setShowAdd(true); }}
-          >
-            <Text style={styles.addBtnText}>+ Add</Text>
-          </Pressable>
+          <View style={styles.headerButtons}>
+            <Pressable
+              style={({ pressed }) => [styles.scanBtn, pressed && { opacity: 0.7 }]}
+              onPress={openScan}
+              accessibilityLabel="Scan your kitchen with a photo"
+            >
+              <Camera size={16} color={colors.cta.DEFAULT} />
+              <Text style={styles.scanBtnText}>Scan</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.7 }]}
+              onPress={() => { setNewName(""); setPickerQty(1); setPickerUnit("ct"); setShowAdd(true); }}
+            >
+              <Text style={styles.addBtnText}>+ Add</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Category tabs */}
@@ -375,6 +390,11 @@ export default function PantryScreen() {
         <View style={styles.center}>
           <Text style={styles.emptyTitle}>{meta?.emptyTitle}</Text>
           <Text style={styles.emptyBody}>{meta?.emptyBody}</Text>
+          <Button
+            title={`Snap your ${meta?.label.toLowerCase() ?? "kitchen"}`}
+            onPress={openScan}
+            style={styles.emptyScanBtn}
+          />
         </View>
       ) : (
         <FlatList
@@ -452,7 +472,8 @@ export default function PantryScreen() {
                   style={styles.picker}
                   itemStyle={styles.pickerItem}
                 >
-                  {QUANTITIES.map((q) => (
+                  {/* Includes the item's own quantity (e.g. 15 eggs from a scan) so it shows correctly */}
+                  {quantityOptions(editingItem?.quantity ?? 1).map((q) => (
                     <Picker.Item key={q} label={String(q)} value={q} />
                   ))}
                 </Picker>
@@ -523,6 +544,29 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     paddingHorizontal: 16,
     justifyContent: "center",
+  },
+  headerButtons: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  scanBtn: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.cta.DEFAULT,
+    borderRadius: radii.pill,
+    paddingHorizontal: 14,
+  },
+  scanBtnText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+    color: colors.cta.DEFAULT,
+  },
+  emptyScanBtn: {
+    marginTop: 20,
+    alignSelf: "stretch",
   },
   addBtnText: {
     fontFamily: fonts.bodySemiBold,

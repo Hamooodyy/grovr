@@ -2,7 +2,7 @@
   "expo": {
     "name": "Grovr",
     "slug": "grovr",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "grovr",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -33,6 +33,14 @@
           "imageWidth": 160,
           "resizeMode": "contain",
           "backgroundColor": "#f5ead8"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Grovr uses your camera to photograph your fridge, pantry, or spice rack so it can add the ingredients it sees to your kitchen.",
+          "photosPermission": "Grovr uses your photos so you can pick a picture of your fridge, pantry, or spice rack and add the ingredients it shows to your kitchen.",
+          "microphonePermission": false
         }
       ]
     ],

@@ -7,6 +7,24 @@
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 
+/** A failed API call. Same message as before ("API 429: ..."), plus the status and the server's error code/text. */
+export class ApiError extends Error {
+  status: number;
+  code: string | null;
+  serverMessage: string | null;
+
+  constructor(status: number, body: string) {
+    super(`API ${status}: ${body}`);
+    this.status = status;
+    let parsed: { code?: unknown; error?: unknown } = {};
+    try {
+      parsed = JSON.parse(body);
+    } catch { /* not JSON */ }
+    this.code = typeof parsed.code === "string" ? parsed.code : null;
+    this.serverMessage = typeof parsed.error === "string" ? parsed.error : null;
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   token: string | null,
@@ -28,7 +46,7 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`API ${res.status}: ${body}`);
+    throw new ApiError(res.status, body);
   }
 
   return res.json();
@@ -115,6 +133,59 @@ export async function deletePantryItem(
   return apiFetch("/api/pantry", token, {
     method: "DELETE",
     body: JSON.stringify({ id, reason }),
+  });
+}
+
+// ── Kitchen photo scan ──
+
+export type ScanArea = "fridge" | "pantry" | "spice";
+
+export interface ScannedItem {
+  name: string;
+  quantity: number;
+  unit: string;
+  category: ScanArea; // kitchen tab the AI picked
+  /** About what the item is: "guess" items go in the review screen's "Take a look" section */
+  confidence: "sure" | "guess";
+}
+
+export interface ScanQuota {
+  limit: number | null; // null = unlimited
+  used: number;
+  remaining: number | null; // null = unlimited
+}
+
+/** Today's date on the phone (YYYY-MM-DD), so the daily scan limit resets at local midnight. */
+export function localDateString(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export async function getScanQuota(token: string): Promise<ScanQuota> {
+  return apiFetch(`/api/pantry/scan?localDate=${localDateString()}`, token);
+}
+
+/**
+ * Sends one photo for analysis; the AI picks each item's kitchen tab. Nothing is saved to the kitchen.
+ * Throws ApiError with code "limit_reached", "no_items" or "scan_failed".
+ */
+export async function scanKitchenPhoto(
+  token: string,
+  data: { image: string }
+): Promise<{ items: ScannedItem[]; remaining: number | null }> {
+  return apiFetch("/api/pantry/scan", token, {
+    method: "POST",
+    body: JSON.stringify({ ...data, imageType: "image/jpeg", localDate: localDateString() }),
+  });
+}
+
+export async function addPantryItemsBulk(
+  token: string,
+  items: Array<{ name: string; quantity: number; unit: string; category: ScanArea }>
+): Promise<{ items: PantryItemResponse[]; added: number; merged: number }> {
+  return apiFetch("/api/pantry/bulk", token, {
+    method: "POST",
+    body: JSON.stringify({ items }),
   });
 }
 

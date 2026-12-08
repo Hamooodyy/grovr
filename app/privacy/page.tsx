@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-12 text-neutral-800">
       <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-      <p className="text-sm text-neutral-500 mb-8">Effective October 13, 2026</p>
+      <p className="text-sm text-neutral-500 mb-8">Effective October 13, 2026 · Updated December 8, 2026</p>
 
       <section className="space-y-4 mb-8">
         <p>
@@ -35,16 +35,24 @@ export default function PrivacyPage() {
           <strong>Kitchen and list data:</strong> items you add to your kitchen, your shopping list,
           recipes you save, and feedback you give on recipes (including any reasons you provide).
         </li>
+        <li>
+          <strong>Kitchen photos (optional):</strong> if you choose to scan your fridge, pantry, or
+          spice rack, the photo you take or pick is sent to our servers and to OpenAI to identify the
+          ingredients in it. We do not store your photos: each one is discarded as soon as it has
+          been analyzed. Only the items you confirm are saved to your kitchen.
+        </li>
       </ul>
       <p className="mb-8">
-        We do not collect your location, contacts, photos, or payment information, and we do not
-        use advertising or third-party analytics tracking.
+        We do not collect your location, contacts, or payment information. Grovr only uses your
+        camera or photo library when you choose to scan your kitchen. We do not use advertising or
+        third-party analytics tracking in the app.
       </p>
 
       <h2 className="text-xl font-semibold mb-3">How we use your information</h2>
       <ul className="list-disc pl-6 space-y-2 mb-8">
         <li>To run the app: storing your kitchen, lists, and saved recipes.</li>
         <li>To generate recipe suggestions tailored to your kitchen and preferences.</li>
+        <li>To identify ingredients in kitchen photos you choose to scan.</li>
         <li>To estimate ingredient freshness. These are estimates, not food-safety dates.</li>
       </ul>
       <p className="mb-8">We do not sell your personal information.</p>
@@ -56,9 +64,11 @@ export default function PrivacyPage() {
           <strong>Clerk</strong> for account sign-in and authentication.
         </li>
         <li>
-          <strong>OpenAI</strong> to generate recipe suggestions. Your kitchen items, preferences,
-          and recipe feedback are sent to OpenAI when recipes are generated. Your email address is
-          not.
+          <strong>OpenAI</strong> to generate recipe suggestions and to identify ingredients in
+          kitchen photos you scan. Your kitchen items, preferences, and recipe feedback are sent to
+          OpenAI when recipes are generated, and a kitchen photo is sent when you scan one. Your
+          email address is not. OpenAI handles this data under its API data policies, which do not
+          use it to train their models but may keep it for a limited time to monitor for abuse.
         </li>
         <li>
           <strong>Neon</strong> to store app data in a database.
