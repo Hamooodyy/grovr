@@ -345,6 +345,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
+    borderWidth: 1.5,
+    borderColor: colors.cta.DEFAULT,
     borderRadius: radii.md,
     paddingVertical: 16,
     paddingHorizontal: 16,
