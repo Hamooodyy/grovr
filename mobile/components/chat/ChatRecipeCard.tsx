@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { Leaf } from "lucide-react-native";
 import type { ChatRecipe, PantryItemResponse } from "../../lib/api";
 import { countKitchenMatches, findPantryMatch } from "../../lib/ingredients";
@@ -9,7 +9,7 @@ import { Tag } from "../Tag";
 
 /**
  * A recipe card in the chat. Says why it was picked when it uses something the
- * user needs to use up, and rises in after `delay` ms so cards arrive one by one.
+ * user needs to use up, and fades in after `delay` ms so cards arrive one by one.
  */
 
 interface ChatRecipeCardProps {
@@ -35,7 +35,7 @@ export function ChatRecipeCard({ recipe, pantry, delay, animate, onPress }: Chat
   const why = whyLine(recipe, pantry);
 
   return (
-    <Animated.View entering={animate ? FadeInDown.delay(delay).springify().damping(18) : undefined}>
+    <Animated.View entering={animate ? FadeIn.delay(delay).duration(280) : undefined}>
       <Pressable onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.85 }}>
         <Card elevation="sm" style={styles.card}>
           {why && (

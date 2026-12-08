@@ -29,17 +29,17 @@ function Dot({ delay }: { delay: number }) {
       delay,
       withRepeat(
         withSequence(
-          withTiming(1, { duration: 380, easing: Easing.out(Easing.quad) }),
-          withTiming(0, { duration: 380, easing: Easing.in(Easing.quad) })
+          withTiming(1, { duration: 500, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0, { duration: 500, easing: Easing.inOut(Easing.quad) })
         ),
         -1
       )
     );
   }, [delay, progress]);
 
+  // A soft pulse only; no hopping
   const style = useAnimatedStyle(() => ({
-    opacity: 0.35 + progress.value * 0.65,
-    transform: [{ translateY: -3 * progress.value }],
+    opacity: 0.3 + progress.value * 0.7,
   }));
 
   return <Animated.View style={[styles.dot, style]} />;

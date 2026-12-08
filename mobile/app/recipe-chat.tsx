@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { ArrowUp, Leaf, RotateCcw } from "lucide-react-native";
 import {
   ApiError,
@@ -215,7 +215,7 @@ export default function RecipeChatScreen() {
               </Text>
               <View style={styles.suggestions}>
                 {suggestions.map((s, i) => (
-                  <Animated.View key={s} entering={FadeInDown.delay(120 + i * 70).springify().damping(18)}>
+                  <Animated.View key={s} entering={FadeIn.delay(100 + i * 60).duration(250)}>
                     <Pressable
                       onPress={() => handleSend(s)}
                       disabled={status === "limit"}
@@ -233,7 +233,7 @@ export default function RecipeChatScreen() {
             turn.role === "user" ? (
               <Animated.View
                 key={i}
-                entering={FadeInDown.springify().damping(16)}
+                entering={FadeIn.duration(200)}
                 onLayout={(e) => (turnY.current[i] = e.nativeEvent.layout.y)}
                 style={styles.userBubble}
               >
