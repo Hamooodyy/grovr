@@ -13,6 +13,7 @@ import { kv } from "@vercel/kv";
 export const RECIPES_PREFIX = "recipes:";
 export const GEO_PREFIX = "geo:";
 export const SCAN_PREFIX = "scan:";
+export const CHAT_PREFIX = "chat:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { userProfiles } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { analyzeKitchenPhoto, type ScanImageType } from "@/lib/kitchen-scan";
-import { getScanQuota, releaseScan, reserveScan, resolveScanDate } from "@/lib/scan-quota";
+import { getQuota, release, reserve, resolveLocalDate } from "@/lib/daily-limit";
 
 // Vision analysis can take 10-30s, so allow up to 60s on Vercel
 export const maxDuration = 60;
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   }
 
   const localDate = new URL(request.url).searchParams.get("localDate");
-  return NextResponse.json(await getScanQuota(userId, resolveScanDate(localDate)));
+  return NextResponse.json(await getQuota("scan", userId, resolveLocalDate(localDate)));
 }
 
 /**
@@ -80,8 +80,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   }
 
-  const date = resolveScanDate(body.localDate);
-  const reservation = await reserveScan(userId, date);
+  const date = resolveLocalDate(body.localDate);
+  const reservation = await reserve("scan", userId, date);
   if (reservation === "limit_reached") {
     return NextResponse.json(
       { error: "You've used all of today's photo scans. You can scan again tomorrow.", code: "limit_reached" },
@@ -93,17 +93,17 @@ export async function POST(request: Request) {
     const items = await analyzeKitchenPhoto({ imageBase64, imageType });
     if (items.length === 0) {
       // A photo with nothing recognizable doesn't use up a scan
-      await releaseScan(userId, date, reservation);
+      await release("scan", userId, date, reservation);
       return NextResponse.json(
         { error: "We couldn't spot any food in that photo. Try a closer, well-lit shot.", code: "no_items" },
         { status: 422 }
       );
     }
-    const { remaining } = await getScanQuota(userId, date);
+    const { remaining } = await getQuota("scan", userId, date);
     return NextResponse.json({ items, remaining });
   } catch (err) {
     // A failed scan doesn't use up a scan either
-    await releaseScan(userId, date, reservation);
+    await release("scan", userId, date, reservation);
     console.error("Kitchen scan error:", err);
     return NextResponse.json(
       { error: "We couldn't analyze that photo. Please try again.", code: "scan_failed" },
