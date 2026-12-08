@@ -181,7 +181,7 @@ export async function scanKitchenPhoto(
 
 export async function addPantryItemsBulk(
   token: string,
-  items: Array<{ name: string; quantity: number; unit: string; category: ScanArea }>
+  items: Array<{ name: string; quantity: number; unit: string; category?: ScanArea }> // no category: inferred from the name
 ): Promise<{ items: PantryItemResponse[]; added: number; merged: number }> {
   return apiFetch("/api/pantry/bulk", token, {
     method: "POST",

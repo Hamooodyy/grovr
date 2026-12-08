@@ -311,18 +311,23 @@ export default function RecipesScreen() {
   }) {
     const isSaved = filter === "Cookbook";
 
-    const action = isSaved ? (
+    // "Let's cook" sits in the same spot on every card, For you and Cookbook alike
+    const letsCook = (
       <Pressable
         style={styles.letsCookBtn}
         onPress={(e) => {
           e.stopPropagation();
-          requestCook(item, (item as SavedRecipeResponse).id, () => router.push("/cook-mode"));
+          requestCook(item, isSaved ? (item as SavedRecipeResponse).id : undefined, () =>
+            router.push("/cook-mode")
+          );
         }}
         hitSlop={6}
       >
         <Text style={styles.letsCookText}>Let's cook</Text>
       </Pressable>
-    ) : (
+    );
+
+    const action = isSaved ? undefined : (
       <View style={styles.feedbackIcons}>
         <Pressable
           onPress={(e) => {
@@ -356,7 +361,13 @@ export default function RecipesScreen() {
     );
 
     const card = (
-      <RecipeCard recipe={item} pantry={pantryData} onPress={() => openDetail(item)} action={action} />
+      <RecipeCard
+        recipe={item}
+        pantry={pantryData}
+        onPress={() => openDetail(item)}
+        action={action}
+        footer={letsCook}
+      />
     );
 
     if (!isSaved) {
@@ -580,9 +591,8 @@ const styles = StyleSheet.create({
   letsCookBtn: {
     backgroundColor: colors.cta.DEFAULT,
     borderRadius: radii.pill,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginTop: 2,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
   },
   letsCookText: {
     fontFamily: fonts.bodySemiBold,

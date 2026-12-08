@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { Check, Minus, Plus, Sparkles, Timer, X } from "lucide-react-native";
 import {
+  addPantryItemsBulk,
   deductPantryItems,
   deleteSavedRecipe,
   getPantryItems,
@@ -26,13 +27,14 @@ import {
   type RecipeIngredient,
 } from "../lib/api";
 import { endCook, startTimer, updateCook, useCookSession } from "../lib/cook-session";
-import { findStepTimers, ingredientsForStep, scaleQuantity } from "../lib/cook-utils";
-import { findPantryMatch } from "../lib/ingredients";
+import { findStepTimers, ingredientsForStep, parseQuantity, scaleQuantity } from "../lib/cook-utils";
+import { findPantryMatch, getIngredientStatus } from "../lib/ingredients";
 import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
 import { Button } from "../components/Button";
 import { TimerStrip } from "../components/cook/TimerStrip";
 import { CookAskSheet } from "../components/cook/CookAskSheet";
 import { DislikeReasonSheet } from "../components/DislikeReasonSheet";
+import { BoughtSheet } from "../components/cook/BoughtSheet";
 
 /**
  * Cook mode: full-screen, step-by-step cooking for one recipe.
@@ -61,6 +63,9 @@ export default function CookModeScreen() {
   const listRef = useRef<FlatList<string>>(null);
 
   const [pantry, setPantry] = useState<PantryItemResponse[]>([]);
+  const [pantryLoaded, setPantryLoaded] = useState(false);
+  const [boughtOpen, setBoughtOpen] = useState(false);
+  const [addingBought, setAddingBought] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [dislikeOpen, setDislikeOpen] = useState(false);
   const [saveVersion, setSaveVersion] = useState(true);
@@ -73,8 +78,9 @@ export default function CookModeScreen() {
         const token = await getTokenRef.current();
         if (!token) return;
         setPantry((await getPantryItems(token)).items);
+        setPantryLoaded(true);
       } catch {
-        /* the "have it" checks just won't show */
+        /* the "have it" checks and the "did you buy these?" prompt just won't show */
       }
     })();
   }, []);
@@ -84,6 +90,18 @@ export default function CookModeScreen() {
     () =>
       session ? session.ingredients.map((i) => ({ ...i, quantity: scaleQuantity(String(i.quantity), factor) })) : [],
     [session, factor]
+  );
+
+  // Ingredients not in the kitchen (or not enough), at the chosen servings
+  const needToBuy = useMemo(
+    () =>
+      pantryLoaded
+        ? scaled.filter((ing) => {
+            const { status } = getIngredientStatus(ing, pantry);
+            return status === "missing" || status === "not_enough";
+          })
+        : [],
+    [scaled, pantry, pantryLoaded]
   );
 
   if (doneMessage) {
@@ -156,6 +174,39 @@ export default function CookModeScreen() {
     } catch {
       setSaving(null);
       Alert.alert("Couldn't save", "Your kitchen wasn't updated. Please try again.");
+    }
+  }
+
+  function beginSteps() {
+    setBoughtOpen(false);
+    updateCook({ phase: "steps", step: 0 });
+  }
+
+  function handleStart() {
+    if (needToBuy.length > 0) setBoughtOpen(true);
+    else beginSteps();
+  }
+
+  /** Adds what they bought to the kitchen, then starts cooking. */
+  async function addBoughtAndStart(bought: RecipeIngredient[]) {
+    setAddingBought(true);
+    try {
+      const token = await getTokenRef.current();
+      if (!token) throw new Error("Not signed in");
+      await addPantryItemsBulk(
+        token,
+        bought.map((i) => ({ name: i.name, quantity: parseQuantity(String(i.quantity)) ?? 1, unit: i.unit || "ct" }))
+      );
+      setPantry((await getPantryItems(token)).items);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      beginSteps();
+    } catch {
+      Alert.alert("Couldn't add them", "Your kitchen wasn't updated. You can still start cooking.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Start anyway", onPress: beginSteps },
+      ]);
+    } finally {
+      setAddingBought(false);
     }
   }
 
@@ -232,8 +283,16 @@ export default function CookModeScreen() {
             })}
           </ScrollView>
           <View style={styles.footer}>
-            <Button title="Start cooking" onPress={() => updateCook({ phase: "steps", step: 0 })} />
+            <Button title="Start cooking" onPress={handleStart} />
           </View>
+          <BoughtSheet
+            visible={boughtOpen}
+            items={needToBuy}
+            busy={addingBought}
+            onAddAndStart={addBoughtAndStart}
+            onStartAnyway={beginSteps}
+            onClose={() => setBoughtOpen(false)}
+          />
         </>
       )}
 

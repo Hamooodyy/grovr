@@ -25,12 +25,14 @@ interface RecipeCardProps {
   recipe: RecipeCardRecipe;
   pantry: PantryItemResponse[];
   onPress: () => void;
-  /** Optional control in the top-right corner (thumbs, "Cooked?", "Cook again") */
+  /** Optional control in the top-right corner (e.g. thumbs) */
   action?: ReactNode;
+  /** Optional control at the bottom right, beside the kitchen tags (e.g. "Let's cook") */
+  footer?: ReactNode;
   style?: ViewStyle;
 }
 
-export function RecipeCard({ recipe, pantry, onPress, action, style }: RecipeCardProps) {
+export function RecipeCard({ recipe, pantry, onPress, action, footer, style }: RecipeCardProps) {
   const { inKitchen, need } = countKitchenMatches(recipe.ingredients, pantry);
   const why = expiringReason(recipe.ingredients, pantry);
 
@@ -52,12 +54,15 @@ export function RecipeCard({ recipe, pantry, onPress, action, style }: RecipeCar
           </View>
           {action}
         </View>
-        <View style={styles.tags}>
-          <Tag label={`${inKitchen} in your kitchen`} variant="accent2" />
-          <Tag
-            label={need > 0 ? `Need ${need} more` : "You have everything"}
-            variant={need > 0 ? "accent" : "accent2"}
-          />
+        <View style={styles.bottomRow}>
+          <View style={styles.tags}>
+            <Tag label={`${inKitchen} in your kitchen`} variant="accent2" />
+            <Tag
+              label={need > 0 ? `Need ${need} more` : "You have everything"}
+              variant={need > 0 ? "accent" : "accent2"}
+            />
+          </View>
+          {footer}
         </View>
       </Card>
     </Pressable>
@@ -90,10 +95,16 @@ const styles = StyleSheet.create({
     color: colors.neutral[600],
     marginTop: 4,
   },
+  bottomRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
+    marginTop: 10,
+  },
   tags: {
+    flex: 1,
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
-    marginTop: 10,
   },
 });
