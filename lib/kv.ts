@@ -12,6 +12,7 @@ import { kv } from "@vercel/kv";
 // Key prefixes
 export const RECIPES_PREFIX = "recipes:";
 export const GEO_PREFIX = "geo:";
+export const SCAN_PREFIX = "scan:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {
@@ -31,5 +32,30 @@ export async function kvSet<T>(
     await kv.set(key, value, { ex: ttlSeconds });
   } catch (err) {
     console.warn(`[kv] set failed for key "${key}":`, err);
+  }
+}
+
+/**
+ * Atomically adds 1 to a counter and returns the new value.
+ * The expiry is set when the counter is first created.
+ * Returns null if KV is unavailable.
+ */
+export async function kvIncr(key: string, ttlSeconds: number): Promise<number | null> {
+  try {
+    const value = await kv.incr(key);
+    if (value === 1) await kv.expire(key, ttlSeconds);
+    return value;
+  } catch (err) {
+    console.warn(`[kv] incr failed for key "${key}":`, err);
+    return null;
+  }
+}
+
+/** Atomically subtracts 1 from a counter. */
+export async function kvDecr(key: string): Promise<void> {
+  try {
+    await kv.decr(key);
+  } catch (err) {
+    console.warn(`[kv] decr failed for key "${key}":`, err);
   }
 }
