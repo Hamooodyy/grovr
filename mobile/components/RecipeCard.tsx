@@ -56,11 +56,15 @@ export function RecipeCard({ recipe, pantry, onPress, action, footer, style }: R
         </View>
         <View style={styles.bottomRow}>
           <View style={styles.tags}>
-            <Tag label={`${inKitchen} in your kitchen`} variant="accent2" />
-            <Tag
-              label={need > 0 ? `Need ${need} more` : "You have everything"}
-              variant={need > 0 ? "accent" : "accent2"}
-            />
+            {need > 0 ? (
+              <>
+                <Tag label={`${inKitchen} in your kitchen`} variant="accent2" />
+                <Tag label={`Need ${need} more`} variant="accent" />
+              </>
+            ) : (
+              // One tag when nothing's missing: the count would be redundant, and two tags crowd the button
+              <Tag label="You have everything" variant="accent2" />
+            )}
           </View>
           {footer}
         </View>
