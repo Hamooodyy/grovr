@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { ArrowUp, Leaf, RotateCcw } from "lucide-react-native";
+import { ArrowUp, RotateCcw } from "lucide-react-native";
 import {
   ApiError,
   getChatQuota,
@@ -27,6 +27,7 @@ import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
 import { TypingIndicator } from "../components/chat/TypingIndicator";
 import { RevealText } from "../components/chat/RevealText";
 import { ChatRecipeCard } from "../components/chat/ChatRecipeCard";
+import { GrovrAvatar } from "../components/GrovrAvatar";
 
 /**
  * Recipe chat ("Ask for a recipe"): the user asks in plain language and gets a
@@ -352,14 +353,7 @@ export default function RecipeChatScreen() {
 }
 
 function GrovrLabel() {
-  return (
-    <View style={styles.grovrLabel}>
-      <View style={styles.grovrIcon}>
-        <Leaf size={12} color={colors.bg} />
-      </View>
-      <Text style={styles.grovrName}>Grovr</Text>
-    </View>
-  );
+  return <GrovrAvatar />;
 }
 
 const styles = StyleSheet.create({
@@ -439,25 +433,6 @@ const styles = StyleSheet.create({
   },
   reply: {
     marginBottom: 22,
-  },
-  grovrLabel: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    marginBottom: 8,
-  },
-  grovrIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.cta.DEFAULT,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  grovrName: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.neutral[700],
   },
   replyText: {
     ...typ.body,

@@ -21,6 +21,7 @@ import { Tag } from "../../components/Tag";
 import { RecipeCard } from "../../components/RecipeCard";
 import { AskBar } from "../../components/AskBar";
 import { LetsCookButton } from "../../components/LetsCookButton";
+import { BrandedLoader } from "../../components/BrandedLoader";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
 
@@ -136,13 +137,7 @@ export default function HomeScreen() {
 
   const firstName = user?.firstName ?? "";
 
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={colors.cta.DEFAULT} />
-      </View>
-    );
-  }
+  if (loading) return <BrandedLoader />;
 
   if (error) {
     return (

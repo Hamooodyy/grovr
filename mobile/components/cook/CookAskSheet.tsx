@@ -12,11 +12,12 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { ArrowUp, Check, Leaf, X } from "lucide-react-native";
+import { ArrowUp, Check, X } from "lucide-react-native";
 import { ApiError, askCookChat, type RecipeIngredient } from "../../lib/api";
 import { applySwap, updateCook, type CookMessage } from "../../lib/cook-session";
 import { colors, fonts, radii, type as typ, layout } from "../../lib/theme";
 import { TypingIndicator } from "../chat/TypingIndicator";
+import { GrovrAvatar } from "../GrovrAvatar";
 
 /** Bottom sheet for asking questions while cooking. Knows the recipe and the current step. */
 
@@ -126,12 +127,7 @@ export function CookAskSheet({ visible, onClose, stepIndex, recipe, messages }: 
                 </View>
               ) : (
                 <View key={i} style={styles.reply}>
-                  <View style={styles.grovr}>
-                    <View style={styles.grovrIcon}>
-                      <Leaf size={11} color={colors.bg} />
-                    </View>
-                    <Text style={styles.grovrName}>Grovr</Text>
-                  </View>
+                  <GrovrAvatar size={22} />
                   <Text style={styles.replyText}>{m.content}</Text>
                   {m.swap && (
                     <View style={styles.swapCard}>
@@ -271,16 +267,6 @@ const styles = StyleSheet.create({
   },
   userText: { ...typ.bodySm, color: colors.bg },
   reply: { marginBottom: 16 },
-  grovr: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
-  grovrIcon: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.cta.DEFAULT,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  grovrName: { fontFamily: fonts.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
   replyText: { ...typ.body, color: colors.text },
   retry: { fontFamily: fonts.bodySemiBold, fontSize: 15, color: colors.cta.DEFAULT, marginTop: 6 },
   swapCard: {
