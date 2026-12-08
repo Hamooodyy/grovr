@@ -430,12 +430,10 @@ export default function RecipesScreen() {
   const cookbookSections = [
     {
       title: "Ready to cook now",
-      hint: "You have everything for these.",
       data: withNeed.filter((x) => x.need === 0).map((x) => x.r),
     },
     {
       title: "Want to cook",
-      hint: "",
       data: withNeed
         .filter((x) => x.need > 0 && !x.r.cookedAt)
         .sort((a, b) => a.need - b.need)
@@ -443,7 +441,6 @@ export default function RecipesScreen() {
     },
     {
       title: "Cooked before",
-      hint: "",
       data: withNeed
         .filter((x) => x.need > 0 && !!x.r.cookedAt)
         .map((x) => x.r)
@@ -479,7 +476,6 @@ export default function RecipesScreen() {
           renderSectionHeader={({ section }) => (
             <View style={styles.cookbookSectionHead}>
               <Text style={styles.cookbookHeader}>{section.title.toUpperCase()}</Text>
-              {section.hint ? <Text style={styles.cookbookHint}>{section.hint}</Text> : null}
             </View>
           )}
           ListHeaderComponent={
@@ -689,12 +685,6 @@ const styles = StyleSheet.create({
   cookbookSectionHead: {
     marginTop: 10,
     marginBottom: 10,
-  },
-  cookbookHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.neutral[600],
-    marginTop: 2,
   },
   searchInput: {
     minHeight: 46,
