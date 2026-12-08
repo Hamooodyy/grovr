@@ -20,6 +20,7 @@ import { colors, fonts, type as typ, radii, shadows, layout } from "../../lib/th
 import { Tag } from "../../components/Tag";
 import { RecipeCard } from "../../components/RecipeCard";
 import { AskBar } from "../../components/AskBar";
+import { LetsCookButton } from "../../components/LetsCookButton";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
 
@@ -243,6 +244,7 @@ export default function HomeScreen() {
                 recipe={recipe}
                 pantry={pantry}
                 style={styles.recipeCard}
+                footer={<LetsCookButton recipe={recipe} />}
                 onPress={() =>
                   router.push({
                     pathname: "/recipe-detail",

@@ -33,7 +33,7 @@ import { Button } from "../../components/Button";
 import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
 import { RecipeCard } from "../../components/RecipeCard";
 import { AskBar } from "../../components/AskBar";
-import { requestCook } from "../../lib/cook-session";
+import { LetsCookButton } from "../../components/LetsCookButton";
 
 const FILTERS = ["For you", "Cookbook"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -313,18 +313,7 @@ export default function RecipesScreen() {
 
     // "Let's cook" sits in the same spot on every card, For you and Cookbook alike
     const letsCook = (
-      <Pressable
-        style={styles.letsCookBtn}
-        onPress={(e) => {
-          e.stopPropagation();
-          requestCook(item, isSaved ? (item as SavedRecipeResponse).id : undefined, () =>
-            router.push("/cook-mode")
-          );
-        }}
-        hitSlop={6}
-      >
-        <Text style={styles.letsCookText}>Let's cook</Text>
-      </Pressable>
+      <LetsCookButton recipe={item} savedId={isSaved ? (item as SavedRecipeResponse).id : undefined} />
     );
 
     const action = isSaved ? undefined : (
@@ -587,17 +576,6 @@ const styles = StyleSheet.create({
   },
   askBar: {
     marginBottom: 14,
-  },
-  letsCookBtn: {
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-  },
-  letsCookText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.bg,
   },
   cookbookSectionHead: {
     marginTop: 10,
