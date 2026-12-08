@@ -455,7 +455,6 @@ export default function RecipesScreen() {
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Cook</Text>
         <AskBar style={styles.askBar} />
 
         {/* For you / Cookbook */}
@@ -619,11 +618,6 @@ const styles = StyleSheet.create({
     paddingTop: 66,
     paddingHorizontal: layout.screenGutter,
     paddingBottom: 8,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
-    marginBottom: 6,
   },
   filterRow: {
     flexDirection: "row",

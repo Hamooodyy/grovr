@@ -278,8 +278,6 @@ export default function ProfileScreen() {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>My profile</Text>
-
         {/* Household */}
         <Text style={styles.sectionTitle}>Who's cooking?</Text>
         <View style={styles.grid}>
@@ -434,11 +432,6 @@ const styles = StyleSheet.create({
     paddingTop: 66,
     paddingHorizontal: layout.screenGutter,
     paddingBottom: 40,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
-    marginBottom: 24,
   },
   sectionTitle: {
     ...typ.h4,
