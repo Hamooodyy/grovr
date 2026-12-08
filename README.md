@@ -2,6 +2,5 @@
 
 Recipe-first apps retain far better than pantry-first apps, and users of pantry apps keep asking for recipe suggestions. Nobody has combined them well.
 
-Grovr is a grocery tool that takes the guesswork out of price comparison shopping. Grovr analyzes prices for a user's cart across nearby grocery stores, and recommends placing orders at the location that meets their brand, delivery, and pricing criteria
-
+Grovr is an all-in-one grocery, pantry management, and cooking tool that helps users cook better meals and save money. Thats it.
 
