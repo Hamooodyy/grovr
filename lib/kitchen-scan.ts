@@ -64,9 +64,10 @@ RULES:
 - Only list items you can actually see. Do not guess what might be hidden behind other items.
 - If you have no real idea what an item is (an unlabeled container, an unreadable jar, a bag you can't make out), leave it out entirely.
 - Skip anything that isn't food: appliances, dishes, empty containers, cleaning products, medicine, pet food.
-- "name" must be a plain grocery item name in lowercase, as it would appear on a shopping list. Leave out brand names.
-  GOOD: "whole milk", "cheddar cheese", "soy sauce", "ground cumin", "eggs", "red bell pepper"
-  BAD: "Kirkland organic milk", "sauce", "jar", "assorted vegetables"
+- "name" is the item as it would appear on a shopping list. Start with the brand when you can read it, then the product.
+  Use the brand's normal capitalization and lowercase for the rest. If no brand is readable, just name the product.
+  GOOD: "Heinz ketchup", "Dr Pepper Zero Sugar", "Kirkland whole milk", "cheddar cheese", "ground cumin", "eggs", "red bell pepper"
+  BAD: "sauce", "jar", "assorted vegetables", "diet pepper soda" (when the Dr Pepper label is readable)
 - Be as specific as the photo allows ("ground cinnamon", not "spice").
 - List each distinct item once. Combine repeats: 3 apples is one entry with quantity 3.
 - quantity and unit describe how much they have:
@@ -122,7 +123,8 @@ function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
   for (const entry of (raw as { items: unknown[] }).items) {
     if (!entry || typeof entry !== "object") continue;
     const e = entry as Record<string, unknown>;
-    const name = typeof e.name === "string" ? e.name.trim().toLowerCase().replace(/\s+/g, " ") : "";
+    // Keeps the model's capitalization for brands; the merge key below is case-insensitive
+    const name = typeof e.name === "string" ? e.name.trim().replace(/\s+/g, " ") : "";
     if (!name) continue;
     const qty = typeof e.quantity === "number" && Number.isFinite(e.quantity) && e.quantity > 0
       ? Math.round(e.quantity * 100) / 100
@@ -130,7 +132,7 @@ function cleanItems(raw: unknown, area: PantryCategory): ScannedItem[] {
     const unit = typeof e.unit === "string" ? normalizeUnit(e.unit) : "ct";
     const confidence = e.confidence === "guess" ? "guess" : "sure";
 
-    const key = `${name}|${unit}`;
+    const key = `${name.toLowerCase()}|${unit}`;
     const existing = merged.get(key);
     if (existing) {
       existing.quantity = Math.round((existing.quantity + qty) * 100) / 100;
