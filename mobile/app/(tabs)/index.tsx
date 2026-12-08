@@ -22,6 +22,7 @@ import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
 import { countKitchenMatches } from "../../lib/ingredients";
+import { ChevronRight, Sparkles } from "lucide-react-native";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -272,6 +273,18 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* Recipe chat entry: always visible, even while picks load */}
+        <Pressable
+          onPress={() => router.push("/recipe-chat")}
+          style={({ pressed }) => [styles.askBar, pressed && { opacity: 0.8 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Ask for a recipe"
+        >
+          <Sparkles size={18} color={colors.cta.DEFAULT} />
+          <Text style={styles.askText}>Ask for a recipe...</Text>
+          <ChevronRight size={18} color={colors.neutral[500]} />
+        </Pressable>
+
         {/* Running Low */}
         {hasPantry && runningLow.length > 0 && (
           <View style={styles.runningLowBlock}>
@@ -299,6 +312,25 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  askBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 18,
+    marginTop: 4,
+    marginBottom: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.cta.DEFAULT,
+    backgroundColor: colors.surface,
+  },
+  askText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.neutral[600],
+  },
   container: {
     flex: 1,
     backgroundColor: colors.bg,
