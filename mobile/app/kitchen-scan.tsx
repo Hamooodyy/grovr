@@ -355,6 +355,8 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: colors.cta.DEFAULT,
     alignItems: "center",
     justifyContent: "center",
   },
