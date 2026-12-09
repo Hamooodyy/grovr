@@ -32,7 +32,6 @@ import { Chip } from "../../components/Chip";
 import { Button } from "../../components/Button";
 import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
 import { RecipeCard } from "../../components/RecipeCard";
-import { AskBar } from "../../components/AskBar";
 import { LetsCookButton } from "../../components/LetsCookButton";
 
 const FILTERS = ["For you", "Cookbook"] as const;
@@ -410,8 +409,6 @@ export default function RecipesScreen() {
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <AskBar style={styles.askBar} />
-
         {/* For you / Cookbook */}
         <View style={styles.filterRow}>
           {FILTERS.map((f) => (
@@ -613,9 +610,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     marginTop: 2,
-  },
-  askBar: {
-    marginBottom: 14,
   },
   cookbookTabs: {
     flexDirection: "row",
