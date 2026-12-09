@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
 import { INGREDIENT_FORMAT_RULES, loadRecipeContext } from "@/lib/recipe-context";
+import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
 
 // gpt-6-luna takes ~20-35s for a 4-recipe batch, so allow up to 60s on Vercel
 export const maxDuration = 60;
@@ -9,6 +10,8 @@ export const maxDuration = 60;
 /**
  * POST /api/recipes/suggest
  * Uses GPT-6 Luna to suggest recipes based on pantry items and user preferences.
+ * Body (all optional): { count, exclude, ingredient, localHour, localDate: "YYYY-MM-DD" }
+ * Errors: 429 { code: "limit_reached" | "too_fast" }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -20,10 +23,12 @@ export async function POST(request: Request) {
   let excludeTitles: string[] = [];
   let mustUseIngredient: string | null = null;
   let mealType: "breakfast" | "lunch" | "dinner" = "dinner";
+  let localDate: unknown;
   try {
     const body = await request.json();
     if (body.count && typeof body.count === "number") recipeCount = Math.min(body.count, 6);
     if (Array.isArray(body.exclude)) excludeTitles = body.exclude;
+    localDate = body.localDate;
     if (typeof body.ingredient === "string" && body.ingredient.trim()) mustUseIngredient = body.ingredient.trim();
     if (typeof body.localHour === "number") {
       const h = body.localHour;
@@ -103,6 +108,11 @@ Return ONLY valid JSON matching this schema:
   ]
 }`;
 
+  const date = await resolveUserDate(userId, localDate);
+  const reservation = await reserve("suggest", userId, date, clientIp(request));
+  const refused = limitResponse("suggest", reservation);
+  if (refused) return refused;
+
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: RECIPE_MODEL,
@@ -116,12 +126,14 @@ Return ONLY valid JSON matching this schema:
 
     const content = completion.choices[0]?.message?.content;
     if (!content) {
+      await release("suggest", userId, date, reservation);
       return NextResponse.json({ error: "No response from AI" }, { status: 500 });
     }
 
     const parsed = JSON.parse(content);
     return NextResponse.json(parsed);
   } catch (err) {
+    await release("suggest", userId, date, reservation);
     console.error("Recipe suggestion error:", err);
     return NextResponse.json(
       { error: "Failed to generate recipes" },

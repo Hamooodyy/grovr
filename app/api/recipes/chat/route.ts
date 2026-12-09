@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { loadRecipeContext } from "@/lib/recipe-context";
 import { mealTypeFor, parseMessages, runRecipeChat } from "@/lib/recipe-chat";
-import { getQuota, release, reserve, resolveLocalDate } from "@/lib/daily-limit";
+import { getQuota, release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
 
 // Chat replies are kept small (no instructions) so they come back in seconds, not 20-35s
 export const maxDuration = 60;
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
   const localDate = new URL(request.url).searchParams.get("localDate");
-  return NextResponse.json(await getQuota("chat", userId, resolveLocalDate(localDate)));
+  return NextResponse.json(await getQuota("chat", userId, await resolveUserDate(userId, localDate)));
 }
 
 /**
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
  * One turn of the recipe chat. The app keeps the conversation and sends it each time.
  * Body: { messages: ChatMessage[] (last one from the user), localHour?: number, localDate?: "YYYY-MM-DD" }
  * Returns: { reply: string, recipes: Recipe[] (no instructions), remaining: number | null }
- * Errors: 429 { code: "limit_reached" }, 502 { code: "chat_failed" }
+ * Errors: 429 { code: "limit_reached" | "too_fast" }, 502 { code: "chat_failed" }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -45,14 +45,10 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const date = resolveLocalDate(body.localDate);
-  const reservation = await reserve("chat", userId, date);
-  if (reservation === "limit_reached") {
-    return NextResponse.json(
-      { error: "You've used today's recipe chat messages. You can chat again tomorrow.", code: "limit_reached" },
-      { status: 429 }
-    );
-  }
+  const date = await resolveUserDate(userId, body.localDate);
+  const reservation = await reserve("chat", userId, date, clientIp(request));
+  const refused = limitResponse("chat", reservation);
+  if (refused) return refused;
 
   try {
     const ctx = await loadRecipeContext(profile);

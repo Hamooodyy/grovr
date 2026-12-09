@@ -3,7 +3,7 @@ import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { loadRecipeContext } from "@/lib/recipe-context";
 import { parseMessages } from "@/lib/recipe-chat";
 import { runCookChat, type CookRecipe } from "@/lib/cook-chat";
-import { release, reserve, resolveLocalDate } from "@/lib/daily-limit";
+import { release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
 
 export const maxDuration = 60;
 
@@ -38,7 +38,7 @@ function parseRecipe(raw: unknown): CookRecipe | null {
  * Body: { recipe: { title, servings, ingredients, instructions }, stepIndex: number,
  *         messages: ChatMessage[] (last one from the user), localDate?: "YYYY-MM-DD" }
  * Returns: { reply: string, swap: { from, replacements: [{ name, quantity, unit }] } | null }
- * Errors: 429 { code: "limit_reached" }, 502 { code: "chat_failed" }
+ * Errors: 429 { code: "limit_reached" | "too_fast" }, 502 { code: "chat_failed" }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -62,14 +62,10 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const date = resolveLocalDate(body.localDate);
-  const reservation = await reserve("cook", userId, date);
-  if (reservation === "limit_reached") {
-    return NextResponse.json(
-      { error: "You've used today's cooking questions. Your recipe steps are all still here.", code: "limit_reached" },
-      { status: 429 }
-    );
-  }
+  const date = await resolveUserDate(userId, body.localDate);
+  const reservation = await reserve("cook", userId, date, clientIp(request));
+  const refused = limitResponse("cook", reservation);
+  if (refused) return refused;
 
   try {
     const ctx = await loadRecipeContext(profile);

@@ -221,7 +221,7 @@ export async function suggestRecipes(
   const localHour = new Date().getHours();
   return apiFetch("/api/recipes/suggest", token, {
     method: "POST",
-    body: JSON.stringify({ ...options, localHour }),
+    body: JSON.stringify({ ...options, localHour, localDate: localDateString() }),
   });
 }
 
@@ -267,7 +267,7 @@ export async function getRecipeSteps(
 ): Promise<{ instructions: string[] }> {
   return apiFetch("/api/recipes/details", token, {
     method: "POST",
-    body: JSON.stringify({ recipe }),
+    body: JSON.stringify({ recipe, localDate: localDateString() }),
   });
 }
 

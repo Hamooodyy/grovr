@@ -7,8 +7,12 @@
 
 import { db } from "@/lib/db";
 import { userProfiles, userFoodPreferences, pantryItems, recipeFeedback } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getItemFreshness } from "@/lib/freshness";
+
+// Caps on what goes into every prompt, so it stays fast and cheap as a user's history grows
+const MAX_RECIPES_PER_RATING = 20; // most recent likes, dislikes and neutrals
+const MAX_PANTRY_ITEMS = 150; // soonest to expire first
 
 type Profile = typeof userProfiles.$inferSelect;
 
@@ -32,23 +36,31 @@ export async function loadRecipeContext(profile: Profile): Promise<RecipeContext
   const [items, preferences, feedback] = await Promise.all([
     db.select().from(pantryItems).where(eq(pantryItems.userId, profile.id)),
     db.select().from(userFoodPreferences).where(eq(userFoodPreferences.userId, profile.id)),
-    db.select().from(recipeFeedback).where(eq(recipeFeedback.userId, profile.id)),
+    db
+      .select()
+      .from(recipeFeedback)
+      .where(eq(recipeFeedback.userId, profile.id))
+      .orderBy(desc(recipeFeedback.createdAt)),
   ]);
 
   const likes = preferences.filter((p) => p.type === "like").map((p) => p.preference);
   const dislikes = preferences.filter((p) => p.type === "dislike").map((p) => p.preference);
   const restrictions = preferences.filter((p) => p.type === "restriction").map((p) => p.preference);
 
-  const likedRecipes = feedback.filter((f) => f.feedback === "like").map((f) => f.recipeTitle);
-  const neutralRecipes = feedback.filter((f) => f.feedback === "neutral").map((f) => f.recipeTitle);
-  const dislikedRecipes = feedback
-    .filter((f) => f.feedback === "dislike")
+  // feedback is newest first
+  const recent = (rating: string) =>
+    feedback.filter((f) => f.feedback === rating).slice(0, MAX_RECIPES_PER_RATING);
+  const likedRecipes = recent("like").map((f) => f.recipeTitle);
+  const neutralRecipes = recent("neutral").map((f) => f.recipeTitle);
+  const dislikedRecipes = recent("dislike")
     .map((f) => (f.reason ? `${f.recipeTitle} — reason: ${f.reason}` : f.recipeTitle));
 
-  // Build pantry summary — exclude expired items entirely
+  // Build pantry summary — exclude expired items entirely, soonest to expire first
   const pantryList = items
-    .map((item) => ({ item, status: getItemFreshness(item).status }))
+    .map((item) => ({ item, ...getItemFreshness(item) }))
     .filter(({ status }) => status !== "expired")
+    .sort((a, b) => a.estimatedExpiry.getTime() - b.estimatedExpiry.getTime())
+    .slice(0, MAX_PANTRY_ITEMS)
     .map(({ item, status }) => {
       const qty = item.quantity && item.unit ? `${item.quantity} ${item.unit}` : "";
       const urgency =

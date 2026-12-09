@@ -12,6 +12,7 @@ import {
   saveRecipe,
   markRecipeCooked,
   getRecipeSteps,
+  ApiError,
 } from "../lib/api";
 import { layout, role, space, text } from "../lib/theme";
 import { getIngredientStatus, type IngredientStatus } from "../lib/ingredients";
@@ -56,6 +57,8 @@ export default function RecipeDetailScreen() {
   const hasOwnSteps = (baseRecipe?.instructions?.length ?? 0) > 0;
   const [steps, setSteps] = useState<string[] | null>(hasOwnSteps ? baseRecipe!.instructions : null);
   const [stepsError, setStepsError] = useState(false);
+  // The server's message when today's limit on steps is used up (no point retrying)
+  const [stepsLimit, setStepsLimit] = useState<string | null>(null);
   const [stepsAttempt, setStepsAttempt] = useState(0);
   const stepsLoading = steps === null && !stepsError;
 
@@ -83,8 +86,10 @@ export default function RecipeDetailScreen() {
         if (!token) throw new Error("Not signed in");
         const data = await getRecipeSteps(token, baseRecipe);
         if (!cancelled) setSteps(data.instructions);
-      } catch {
-        if (!cancelled) setStepsError(true);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.code === "limit_reached") setStepsLimit(err.serverMessage);
+        setStepsError(true);
       }
     })();
     return () => {
@@ -297,8 +302,10 @@ export default function RecipeDetailScreen() {
             )}
             {stepsError && (
               <View style={styles.stepsError}>
-                <Text style={[text.body, { color: role.muted }]}>Couldn't load the steps.</Text>
-                <Button title="Try again" variant="secondary" onPress={() => setStepsAttempt((n) => n + 1)} />
+                <Text style={[text.body, { color: role.muted }]}>{stepsLimit ?? "Couldn't load the steps."}</Text>
+                {!stepsLimit && (
+                  <Button title="Try again" variant="secondary" onPress={() => setStepsAttempt((n) => n + 1)} />
+                )}
               </View>
             )}
             {recipe.instructions.map((step, i) => (
