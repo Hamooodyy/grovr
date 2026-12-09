@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import GrovrLogo from "@/components/GrovrLogo";
 
 const SUBHEADLINE =
   "Notes and recipe apps make you start from scratch. Grovr starts from your kitchen.";
@@ -134,8 +135,9 @@ export default function LandingPage() {
 
         {/* ── Hero ── */}
         <section className="lp-hero">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="" width={112} height={112} style={{ marginBottom: 48 }} />
+          <div style={{ marginBottom: 48 }}>
+            <GrovrLogo size={112} />
+          </div>
           <h1 className="t-hero" style={{ margin: 0 }}>
             Cook from what you already have. Pick up only what&apos;s missing.
           </h1>
