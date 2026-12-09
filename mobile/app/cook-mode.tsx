@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { useReducedMotion } from "react-native-reanimated";
 import { useKeepAwake } from "expo-keep-awake";
 import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
@@ -94,6 +95,7 @@ export default function CookModeScreen() {
   const session = useCookSession();
   const { width } = useWindowDimensions();
   const listRef = useRef<FlatList<string>>(null);
+  const reduced = useReducedMotion();
 
   const [pantry, setPantry] = useState<PantryItemResponse[]>([]);
   const [pantryLoaded, setPantryLoaded] = useState(false);
@@ -207,7 +209,7 @@ export default function CookModeScreen() {
 
   function goToStep(index: number) {
     const target = Math.max(0, Math.min(steps.length - 1, index));
-    listRef.current?.scrollToIndex({ index: target, animated: true });
+    listRef.current?.scrollToIndex({ index: target, animated: !reduced });
     updateCook({ step: target });
     Haptics.selectionAsync();
   }

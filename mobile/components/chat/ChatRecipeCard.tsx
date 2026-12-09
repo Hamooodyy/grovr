@@ -1,5 +1,5 @@
 import { Pressable } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { ChevronRight } from "lucide-react-native";
 import type { ChatRecipe, PantryItemResponse } from "../../lib/api";
 import { role } from "../../lib/theme";
@@ -16,8 +16,9 @@ interface ChatRecipeCardProps {
 }
 
 export function ChatRecipeCard({ recipe, pantry, delay, animate, onPress }: ChatRecipeCardProps) {
+  const reduced = useReducedMotion();
   return (
-    <Animated.View entering={animate ? FadeIn.delay(delay).duration(280) : undefined}>
+    <Animated.View entering={animate && !reduced ? FadeIn.delay(delay).duration(280) : undefined}>
       <RecipeCard
         recipe={recipe}
         pantry={pantry}

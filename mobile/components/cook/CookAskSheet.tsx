@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeIn, SlideInDown, useReducedMotion } from "react-native-reanimated";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { Check, X } from "lucide-react-native";
 import { ApiError, askCookChat, type RecipeIngredient } from "../../lib/api";
@@ -13,6 +13,7 @@ import { GrovrAvatar } from "../GrovrAvatar";
 import { Button } from "../Button";
 import { GrovrLogo } from "../GrovrLogo";
 import { LOGO_SIZE } from "../LogoScreen";
+import { SheetFrame } from "../Sheet";
 import { ChatInput, ChatTiles, OpeningBubble, UserBubble } from "../chat/ChatParts";
 
 /** Bottom sheet for asking questions while cooking. Knows the recipe and the current step. */
@@ -117,119 +118,114 @@ export function CookAskSheet({ visible, onClose, stepIndex, recipe, messages }: 
   const canSend = draft.trim().length > 0 && status !== "sending" && status !== "limit";
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-        <Animated.View entering={reduced ? undefined : SlideInDown.duration(motion.enter)} style={styles.sheet}>
-          <View style={styles.header}>
-            <Text style={[text.heading, { color: role.ink }]} accessibilityRole="header">
-              Ask about step {stepIndex + 1}
-            </Text>
-            <Pressable onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
-              <X size={22} strokeWidth={1.6} color={role.ink} />
-            </Pressable>
-          </View>
+    <SheetFrame visible={visible} onClose={onClose} style={styles.sheet}>
+      <View style={styles.header}>
+        <Text style={[text.heading, { color: role.ink }]} accessibilityRole="header">
+          Ask about step {stepIndex + 1}
+        </Text>
+        <Pressable onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
+          <X size={22} strokeWidth={1.6} color={role.ink} />
+        </Pressable>
+      </View>
 
-          <ScrollView
-            ref={scrollRef}
-            style={styles.messagesArea}
-            contentContainerStyle={styles.messages}
-            keyboardShouldPersistTaps="handled"
-          >
-            {messages.length === 0 ? (
-              <View style={styles.opening}>
-                <View style={styles.logo}>
-                  <GrovrLogo size={LOGO_SIZE} animate="once" />
-                </View>
-                <OpeningBubble
-                  message={tiles.length > 0 ? "Missing anything for this step? Tap it and I'll find a swap." : "What can I help with?"}
-                />
-                <ChatTiles
-                  items={tiles}
-                  picked={picked}
-                  onToggle={(key) => {
-                    setTyped(null);
-                    setPicked((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
-                  }}
-                />
-              </View>
-            ) : (
-              messages.map((m, i) =>
-                m.role === "user" ? (
-                  <UserBubble key={i}>{m.content}</UserBubble>
-                ) : (
-                  <Animated.View key={i} entering={FadeIn.duration(200)} style={styles.reply}>
-                    <GrovrAvatar />
-                    <Text style={[text.body, { color: role.ink }]}>{m.content}</Text>
-                    {m.swap && (
-                      <View style={styles.swap}>
-                        <Text style={[text.small, styles.swapFrom]}>{withAmount(m.swap.from)}</Text>
-                        <Text style={[text.label, { color: role.ink }]}>
-                          {m.swap.replacements.map((r) => `${r.quantity} ${r.unit} ${r.name}`).join(" + ")}
-                        </Text>
-                        {m.swapApplied ? (
-                          <View style={styles.swapped}>
-                            <Check size={18} strokeWidth={2} color={role.green} />
-                            <Text style={[text.smallStrong, { color: role.green }]}>Swapped for this cook</Text>
-                          </View>
-                        ) : (
-                          <Button title="Use this" compact onPress={() => acceptSwap(i)} style={styles.useThis} />
-                        )}
-                      </View>
-                    )}
-                  </Animated.View>
-                )
-              )
-            )}
-            {status === "sending" && (
-              <View style={styles.reply}>
-                <GrovrAvatar />
-                <TypingIndicator lines={THINKING_LINES} />
-              </View>
-            )}
-            {status === "error" && (
-              <View style={styles.reply}>
-                <GrovrAvatar />
-                <Text style={[text.body, { color: role.ink }]}>That didn't go through.</Text>
-                <Button title="Try again" variant="secondary" compact onPress={() => send(messages)} style={styles.retry} />
-              </View>
-            )}
-            {status === "limit" && (
-              <View style={styles.reply}>
-                <GrovrAvatar />
-                <Text style={[text.body, { color: role.ink }]}>
-                  That's all the cooking questions for today. Your steps are all still here.
-                </Text>
-              </View>
-            )}
-          </ScrollView>
-
-          <View style={styles.bottom}>
-            {status !== "limit" && (
-              <View style={styles.quick}>
-                {QUICK_QUESTIONS.map((q) => (
-                  <Button key={q} title={q} variant="secondary" compact onPress={() => handleSend(q)} />
-                ))}
-              </View>
-            )}
-            <ChatInput
-              value={draft}
-              onChangeText={setDraft}
-              onSend={() => handleSend(draft)}
-              placeholder={status === "limit" ? "Come back tomorrow" : "Ask about this step"}
-              editable={status !== "limit"}
-              canSend={canSend}
+      <ScrollView
+        ref={scrollRef}
+        style={styles.messagesArea}
+        contentContainerStyle={styles.messages}
+        keyboardShouldPersistTaps="handled"
+      >
+        {messages.length === 0 ? (
+          <View style={styles.opening}>
+            <View style={styles.logo}>
+              <GrovrLogo size={LOGO_SIZE} animate="once" />
+            </View>
+            <OpeningBubble
+              message={
+                tiles.length > 0 ? "Missing anything for this step? Tap it and I'll find a swap." : "What can I help with?"
+              }
+            />
+            <ChatTiles
+              items={tiles}
+              picked={picked}
+              onToggle={(key) => {
+                setTyped(null);
+                setPicked((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+              }}
             />
           </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
+        ) : (
+          messages.map((m, i) =>
+            m.role === "user" ? (
+              <UserBubble key={i}>{m.content}</UserBubble>
+            ) : (
+              <Animated.View key={i} entering={reduced ? undefined : FadeIn.duration(200)} style={styles.reply}>
+                <GrovrAvatar />
+                <Text style={[text.body, { color: role.ink }]}>{m.content}</Text>
+                {m.swap && (
+                  <View style={styles.swap}>
+                    <Text style={[text.small, styles.swapFrom]}>{withAmount(m.swap.from)}</Text>
+                    <Text style={[text.label, { color: role.ink }]}>
+                      {m.swap.replacements.map((r) => `${r.quantity} ${r.unit} ${r.name}`).join(" + ")}
+                    </Text>
+                    {m.swapApplied ? (
+                      <View style={styles.swapped}>
+                        <Check size={18} strokeWidth={2} color={role.green} />
+                        <Text style={[text.smallStrong, { color: role.green }]}>Swapped for this cook</Text>
+                      </View>
+                    ) : (
+                      <Button title="Use this" compact onPress={() => acceptSwap(i)} style={styles.useThis} />
+                    )}
+                  </View>
+                )}
+              </Animated.View>
+            ),
+          )
+        )}
+        {status === "sending" && (
+          <View style={styles.reply}>
+            <GrovrAvatar />
+            <TypingIndicator lines={THINKING_LINES} />
+          </View>
+        )}
+        {status === "error" && (
+          <View style={styles.reply}>
+            <GrovrAvatar />
+            <Text style={[text.body, { color: role.ink }]}>That didn't go through.</Text>
+            <Button title="Try again" variant="secondary" compact onPress={() => send(messages)} style={styles.retry} />
+          </View>
+        )}
+        {status === "limit" && (
+          <View style={styles.reply}>
+            <GrovrAvatar />
+            <Text style={[text.body, { color: role.ink }]}>
+              That's all the cooking questions for today. Your steps are all still here.
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+
+      <View style={styles.bottom}>
+        {status !== "limit" && (
+          <View style={styles.quick}>
+            {QUICK_QUESTIONS.map((q) => (
+              <Button key={q} title={q} variant="secondary" compact onPress={() => handleSend(q)} />
+            ))}
+          </View>
+        )}
+        <ChatInput
+          value={draft}
+          onChangeText={setDraft}
+          onSend={() => handleSend(draft)}
+          placeholder={status === "limit" ? "Come back tomorrow" : "Ask about this step"}
+          editable={status !== "limit"}
+          canSend={canSend}
+        />
+      </View>
+    </SheetFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end" },
-  scrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: role.scrim },
   // Leaves the Cook mode header showing above it
   sheet: {
     marginTop: 104,
@@ -242,7 +238,14 @@ const styles = StyleSheet.create({
     paddingBottom: layout.footerBottom,
   },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  close: { width: 44, height: 44, borderRadius: radii.round, backgroundColor: role.sand, alignItems: "center", justifyContent: "center" },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.round,
+    backgroundColor: role.sand,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   messagesArea: { flex: 1 },
   messages: { paddingTop: space[3], paddingBottom: space[4], gap: 20 },
   opening: { gap: space[3] },

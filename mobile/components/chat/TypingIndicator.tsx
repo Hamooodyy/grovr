@@ -4,6 +4,7 @@ import Animated, {
   Easing,
   FadeIn,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -22,9 +23,15 @@ const FIRST_STATUS_MS = 1500;
 const NEXT_STATUS_MS = 2200;
 
 function Dot({ delay }: { delay: number }) {
+  const reduced = useReducedMotion();
   const progress = useSharedValue(0);
 
   useEffect(() => {
+    // Reduce Motion: the dots hold still, half lit
+    if (reduced) {
+      progress.value = 0.5;
+      return;
+    }
     progress.value = withDelay(
       delay,
       withRepeat(
@@ -35,7 +42,7 @@ function Dot({ delay }: { delay: number }) {
         -1
       )
     );
-  }, [delay, progress]);
+  }, [delay, progress, reduced]);
 
   // A soft pulse only; no hopping
   const style = useAnimatedStyle(() => ({
@@ -47,6 +54,7 @@ function Dot({ delay }: { delay: number }) {
 
 /** `lines` replaces the default status lines (e.g. Cook mode doesn't pick recipes). */
 export function TypingIndicator({ lines = DEFAULT_STATUS_LINES }: { lines?: string[] }) {
+  const reduced = useReducedMotion();
   const [line, setLine] = useState(-1); // -1 = dots only
 
   useEffect(() => {
@@ -65,7 +73,7 @@ export function TypingIndicator({ lines = DEFAULT_STATUS_LINES }: { lines?: stri
         <Dot delay={300} />
       </View>
       {line >= 0 && (
-        <Animated.Text key={line} entering={FadeIn.duration(250)} style={styles.status}>
+        <Animated.Text key={line} entering={reduced ? undefined : FadeIn.duration(250)} style={styles.status}>
           {lines[line]}
         </Animated.Text>
       )}
