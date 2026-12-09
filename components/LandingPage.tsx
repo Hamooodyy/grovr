@@ -21,21 +21,6 @@ const STEPS: { title: string; desc: string }[] = [
   },
 ];
 
-const FEATURES: { title: string; desc: string }[] = [
-  {
-    title: "Personalized recipes",
-    desc: "Recommendations based on your pantry, your preferences, and what needs to be used soon.",
-  },
-  {
-    title: "Shopping lists",
-    desc: "One tap to add missing ingredients from any recipe to your grocery list.",
-  },
-  {
-    title: "Smart pantry",
-    desc: "Track what you have. See what's fresh, what's expiring, and what you're running low on.",
-  },
-];
-
 /* Styles follow DESIGN.md: role colors, the Instrument Sans type scale,
    the 4-point space scale, hairlines instead of boxes, and lipped buttons. */
 const css = `
@@ -64,7 +49,6 @@ const css = `
   .lp-section { padding-top: 48px; padding-bottom: 48px; }
   .lp-rows { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
   .lp-row { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-content: start; padding: 24px 0; border-bottom: 1px solid var(--line); }
-  .lp-row--plain { grid-template-columns: 1fr; gap: 4px; }
   .lp-row-num { color: var(--green); }
   .lp-footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
   .lp-footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; }
@@ -99,8 +83,6 @@ const css = `
   @media (min-width: 800px) {
     .t-hero { font-size: 64px; line-height: 66px; letter-spacing: -2px; }
     .lp-hero { padding: 128px 24px 96px; }
-    .lp-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; border-top: 1px solid var(--line); }
-    .lp-cols .lp-row { border-bottom: none; }
   }
   @media (max-width: 480px) {
     .lp-form-row { flex-direction: column; }
@@ -150,7 +132,7 @@ export default function LandingPage() {
         </section>
 
         {/* ── How it works ── */}
-        <section id="how-it-works" className="lp-section lp-wrap">
+        <section id="how-it-works" className="lp-section lp-wrap" style={{ paddingBottom: 96 }}>
           <h2 className="t-title" style={{ margin: 0 }}>
             Three steps to smarter cooking
           </h2>
@@ -171,25 +153,6 @@ export default function LandingPage() {
               </li>
             ))}
           </ol>
-        </section>
-
-        {/* ── Features ── */}
-        <section className="lp-section lp-wrap" style={{ paddingBottom: 96 }}>
-          <h2 className="t-title" style={{ margin: 0 }}>
-            Everything you need. Nothing you don&apos;t.
-          </h2>
-          <ul className="lp-rows lp-cols">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="lp-row lp-row--plain">
-                <h3 className="t-heading" style={{ margin: 0 }}>
-                  {f.title}
-                </h3>
-                <p className="t-body t-muted" style={{ margin: 0 }}>
-                  {f.desc}
-                </p>
-              </li>
-            ))}
-          </ul>
         </section>
 
         {/* ── Footer ── */}
