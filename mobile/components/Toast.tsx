@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, Text, StyleSheet } from "react-native";
-import { colors, radii, shadows, fonts } from "../lib/theme";
+import { layout, motion, radii, role, text } from "../lib/theme";
 
 interface ToastProps {
   message: string;
@@ -9,7 +9,8 @@ interface ToastProps {
   duration?: number;
 }
 
-export function Toast({ message, visible, onDismiss, duration = 2600 }: ToastProps) {
+/** "It worked", without stopping you: ink, fades in, stays 4 seconds. */
+export function Toast({ message, visible, onDismiss, duration = motion.toast }: ToastProps) {
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export function Toast({ message, visible, onDismiss, duration = 2600 }: ToastPro
   if (!visible) return null;
 
   return (
-    <Animated.View style={[styles.toast, shadows.lg, { opacity }]}>
+    <Animated.View style={[styles.toast, { opacity }]} accessibilityLiveRegion="polite" accessibilityRole="alert">
       <Text style={styles.text}>{message}</Text>
     </Animated.View>
   );
@@ -44,17 +45,13 @@ export function Toast({ message, visible, onDismiss, duration = 2600 }: ToastPro
 const styles = StyleSheet.create({
   toast: {
     position: "absolute",
-    bottom: 96,
+    bottom: layout.tabBarHeight + 32,
     alignSelf: "center",
-    backgroundColor: colors.neutral[900],
-    borderRadius: radii.pill,
+    backgroundColor: role.toast,
+    borderRadius: radii.control,
     paddingVertical: 12,
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     zIndex: 999,
   },
-  text: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.neutral[100],
-  },
+  text: { ...text.smallMedium, color: role.paper },
 });

@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "@clerk/expo";
-import { Check, Plus, AlertTriangle } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 import {
   RecipeResponse,
   PantryItemResponse,
@@ -20,12 +13,46 @@ import {
   markRecipeCooked,
   getRecipeSteps,
 } from "../lib/api";
-import { colors, fonts, type as typ, radii, layout } from "../lib/theme";
+import { layout, role, space, text } from "../lib/theme";
 import { getIngredientStatus, type IngredientStatus } from "../lib/ingredients";
-import { Tag } from "../components/Tag";
+import { BackButton } from "../components/BackButton";
 import { Button } from "../components/Button";
+import { TextLink } from "../components/TextLink";
 import { Toast } from "../components/Toast";
 import { requestCook } from "../lib/cook-session";
+import { usePreview } from "../lib/dev-preview";
+
+// Development previews only: the recipe in the design
+const SAMPLE_RECIPE: RecipeResponse = {
+  title: "Lemon chicken with wilted spinach",
+  description: "Crisp chicken thighs in a bright pan sauce, with spinach stirred through at the end.",
+  cookTime: "35 min",
+  difficulty: "Easy",
+  servings: 2,
+  ingredients: [
+    ["Chicken thighs", "1.5", "lbs", true],
+    ["Spinach", "5", "oz", true],
+    ["Garlic", "4", "clove", true],
+    ["Rice", "1", "cup", true],
+    ["Olive oil", "2", "tbsp", true],
+    ["Butter", "1", "tbsp", true],
+    ["Smoked paprika", "1", "tsp", true],
+    ["Lemons", "2", "ct", false],
+    ["Chicken stock", "1", "cup", false],
+  ].map(([name, quantity, unit, inPantry]) => ({
+    name: name as string,
+    quantity: quantity as string,
+    unit: unit as string,
+    inPantry: inPantry as boolean,
+  })),
+  instructions: [
+    "Start the rice. While it cooks, pat the chicken dry and season it all over with the paprika, salt and pepper.",
+    "Heat the oil in a wide pan. Lay the chicken in skin side down and leave it alone for 8 minutes, until deep golden.",
+    "Turn the chicken. Add the garlic and butter and cook for 1 minute.",
+    "Pour in the stock and the juice of one lemon. Simmer for 12 minutes, until the chicken is cooked through.",
+    "Stir in the spinach until it wilts. Serve over the rice with the second lemon, cut into wedges.",
+  ],
+};
 
 function parseRecipe(raw: string | undefined): RecipeResponse | null {
   try {
@@ -41,8 +68,20 @@ export default function RecipeDetailScreen() {
   const router = useRouter();
   const { getToken } = useAuth();
   const params = useLocalSearchParams<{ recipe: string }>();
+  const preview = usePreview();
   // Parsed once per recipe (not every render), so the effects below don't re-run on each render
-  const baseRecipe = useMemo(() => parseRecipe(params.recipe), [params.recipe]);
+  const baseRecipe = useMemo(
+    () => (preview && !params.recipe ? SAMPLE_RECIPE : parseRecipe(params.recipe)),
+    [params.recipe, preview]
+  );
+  const scrollRef = useRef<ScrollView>(null);
+
+  // Development preview: the whole page, scrolled to the end
+  useEffect(() => {
+    if (preview !== "full") return;
+    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 600);
+    return () => clearTimeout(t);
+  }, [preview]);
 
   // Recipes from the chat arrive without steps; they're fetched when the recipe is opened
   const hasOwnSteps = (baseRecipe?.instructions?.length ?? 0) > 0;
@@ -92,7 +131,8 @@ export default function RecipeDetailScreen() {
         if (!token) return;
         const data = await getPantryItems(token);
         setPantryItems(data.items);
-        setPantryLoaded(true);
+        // A preview keeps the sample's own have/missing flags
+        setPantryLoaded(!preview);
       } catch { /* ignore */ }
     }
     loadPantry();
@@ -101,14 +141,15 @@ export default function RecipeDetailScreen() {
   if (!recipe) {
     return (
       <View style={styles.container}>
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 32 }}>
-          <Text style={{ ...typ.h3, color: colors.text, textAlign: "center", marginBottom: 8 }}>
+        <View style={styles.header}>
+          <BackButton onPress={() => router.back()} />
+        </View>
+        <View style={styles.errorBody}>
+          <Text style={[text.title, { color: role.ink }]} accessibilityRole="header">
             Couldn't load recipe
           </Text>
-          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.neutral[600], textAlign: "center", marginBottom: 20 }}>
-            The recipe data may be missing or corrupted.
-          </Text>
-          <Button title="Go back" onPress={() => router.back()} />
+          <Text style={[text.body, { color: role.muted }]}>The recipe data may be missing. Go back and open it again.</Text>
+          <Button title="Go back" onPress={() => router.back()} style={styles.errorButton} />
         </View>
       </View>
     );
@@ -177,171 +218,153 @@ export default function RecipeDetailScreen() {
     }
   }
 
+  const busy = stepsLoading || stepsError;
+
+  /** A cookbook-style ingredient line: amount in a 72-wide column, the name, an optional note under it. */
+  const ingredientRow = (
+    ing: (typeof ingredients)[number],
+    key: number,
+    have: boolean,
+    note?: { text: string; onPress?: () => void }
+  ) => (
+    <View key={key} style={styles.ingredient}>
+      <Text style={[text.small, styles.amount]}>
+        {ing.quantity} {ing.unit}
+      </Text>
+      <View style={styles.flex}>
+        <Text style={[text.label, { color: role.ink }]}>{ing.name}</Text>
+        {note ? (
+          note.onPress ? (
+            <Pressable onPress={note.onPress} accessibilityRole="button" hitSlop={8}>
+              <Text style={[text.small, { color: role.clay }]}>{note.text}</Text>
+            </Pressable>
+          ) : (
+            <Text style={[text.small, { color: role.clay }]}>{note.text}</Text>
+          )
+        ) : null}
+      </View>
+      {have ? <Check size={18} strokeWidth={2} color={role.sage} accessibilityLabel="In your kitchen" /> : null}
+    </View>
+  );
+
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Back button */}
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          hitSlop={8}
-        >
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scroll}
+
+      >
+        <BackButton onPress={() => router.back()} />
 
         {/* Title & description */}
-        <Text style={styles.title}>{recipe.title}</Text>
-        {recipe.description ? (
-          <Text style={styles.description}>{recipe.description}</Text>
-        ) : null}
-
-        {/* Meta tags */}
-        <View style={styles.metaTags}>
-          <Tag label={recipe.cookTime} variant="neutral" />
-          <Tag label={recipe.difficulty} variant="neutral" />
-          <Tag label={`${recipe.servings} servings`} variant="neutral" />
+        <View style={styles.titleBlock}>
+          <Text style={[text.display, { color: role.ink }]} accessibilityRole="header">
+            {recipe.title}
+          </Text>
+          {recipe.description ? <Text style={[text.body, { color: role.muted }]}>{recipe.description}</Text> : null}
         </View>
 
-        {/* In your kitchen */}
-        {inKitchen.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>In your kitchen</Text>
-            {inKitchen.map((ing, i) => {
-              const mismatch = ing.status === "unit_mismatch";
-              return (
-                <View key={i}>
-                  <View style={styles.haveRow}>
-                    <Check
-                      size={17}
-                      strokeWidth={2.75}
-                      color={colors.accent2[700]}
-                    />
-                    <Text style={styles.haveLabel}>{ing.name}</Text>
-                    <Text style={styles.haveQty}>
-                      {ing.quantity} {ing.unit}
-                    </Text>
-                  </View>
-                  {mismatch && (
-                    <Pressable
-                      style={styles.mismatchRow}
-                      onPress={() => router.push("/(tabs)/pantry")}
-                    >
-                      <AlertTriangle
-                        size={13}
-                        strokeWidth={2.75}
-                        color={colors.accent[700]}
-                      />
-                      <Text style={styles.mismatchText}>
-                        Units don't match. Tap to fix.
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
+        {/* Facts */}
+        <View style={styles.facts}>
+          {[
+            ["Time", recipe.cookTime],
+            ["Level", recipe.difficulty],
+            ["Servings", String(recipe.servings)],
+          ].map(([label, value]) => (
+            <View key={label} style={styles.fact}>
+              <Text style={[text.small, { color: role.muted }]}>{label}</Text>
+              <Text style={[text.strong, { color: role.ink }]}>{value}</Text>
+            </View>
+          ))}
+        </View>
 
-        {/* You'll need to buy */}
-        {needToBuy.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>You'll need to buy</Text>
-            {needToBuy.map((ing, i) => (
-              <View key={i}>
-                <View style={styles.needRow}>
-                  <Plus
-                    size={17}
-                    strokeWidth={2.75}
-                    color={colors.accent[800]}
-                  />
-                  <Text style={styles.needLabel}>{ing.name}</Text>
-                  <Text style={styles.needQty}>
-                    {ing.quantity} {ing.unit}
-                  </Text>
-                </View>
-                {ing.status === "not_enough" && ing.match && (
-                  <View style={styles.mismatchRow}>
-                    <AlertTriangle
-                      size={13}
-                      strokeWidth={2.75}
-                      color={colors.accent[700]}
-                    />
-                    <Text style={styles.mismatchText}>
-                      Not enough · you have {ing.match.quantity} {ing.match.unit}
-                    </Text>
-                  </View>
+        <View style={styles.sections}>
+          {/* In your kitchen */}
+          {inKitchen.length > 0 && (
+            <View>
+              <Text style={[text.heading, styles.sectionTitle]}>In your kitchen</Text>
+              <View style={styles.list}>
+                {inKitchen.map((ing, i) =>
+                  ingredientRow(
+                    ing,
+                    i,
+                    true,
+                    ing.status === "unit_mismatch"
+                      ? { text: "Units don't match. Tap to fix.", onPress: () => router.push("/(tabs)/pantry") }
+                      : undefined
+                  )
                 )}
               </View>
-            ))}
-          </View>
-        )}
-
-        {/* Method: chat recipes load their steps here */}
-        {stepsLoading && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Method</Text>
-            <View style={styles.stepsLoading}>
-              <ActivityIndicator color={colors.cta.DEFAULT} />
-              <Text style={styles.stepsLoadingText}>Writing the steps...</Text>
             </View>
-          </View>
-        )}
-        {stepsError && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Method</Text>
-            <Text style={styles.stepsLoadingText}>Couldn't load the steps.</Text>
-            <Button
-              title="Try again"
-              variant="secondary"
-              onPress={() => setStepsAttempt((n) => n + 1)}
-              style={{ marginTop: 10 }}
-            />
-          </View>
-        )}
-        {recipe.instructions && recipe.instructions.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Method</Text>
+          )}
+
+          {/* You'll need to buy */}
+          {needToBuy.length > 0 && (
+            <View>
+              <Text style={[text.heading, styles.sectionTitle]}>You'll need to buy</Text>
+              <View style={styles.list}>
+                {needToBuy.map((ing, i) =>
+                  ingredientRow(
+                    ing,
+                    i,
+                    false,
+                    ing.status === "not_enough" && ing.match
+                      ? { text: `Not enough, you have ${ing.match.quantity} ${ing.match.unit}` }
+                      : undefined
+                  )
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* Method: chat recipes load their steps here */}
+          <View style={styles.method}>
+            <Text style={[text.heading, { color: role.ink }]}>Method</Text>
+            {stepsLoading && (
+              <View style={styles.stepsLoading}>
+                <ActivityIndicator color={role.green} />
+                <Text style={[text.small, { color: role.muted }]}>Writing the steps...</Text>
+              </View>
+            )}
+            {stepsError && (
+              <View style={styles.stepsError}>
+                <Text style={[text.body, { color: role.muted }]}>Couldn't load the steps.</Text>
+                <Button title="Try again" variant="secondary" onPress={() => setStepsAttempt((n) => n + 1)} />
+              </View>
+            )}
             {recipe.instructions.map((step, i) => (
-              <View key={i} style={styles.stepRow}>
-                <View style={styles.stepCircle}>
-                  <Text style={styles.stepNum}>{i + 1}</Text>
-                </View>
-                <Text style={styles.stepText}>{step}</Text>
+              <View key={i} style={styles.step}>
+                <Text style={[text.title, styles.stepNumber]}>{i + 1}</Text>
+                <Text style={[text.body, styles.stepText]}>{step}</Text>
               </View>
             ))}
           </View>
-        )}
-
-        {/* CTAs */}
-        <View style={styles.ctas}>
-          <Button title="Let's cook" onPress={handleLetsCook} disabled={stepsLoading || stepsError} />
-          <Button
-            title={
-              addingToList
-                ? "Saving..."
-                : needToBuy.length > 0
-                ? `Add ${needToBuy.length} missing to list`
-                : "Save recipe"
-            }
-            variant="secondary"
-            onPress={handleAddMissing}
-            disabled={addingToList || stepsLoading || stepsError}
-          />
         </View>
 
         {/* For people who cooked without Cook mode */}
-        <Pressable
-          onPress={handleCooked}
-          disabled={cooking || stepsLoading || stepsError}
-          style={styles.madeItLink}
-          hitSlop={8}
-        >
-          <Text style={styles.footnote}>
-            {cooking ? "Updating your kitchen..." : "Already made it? "}
-            {!cooking && <Text style={styles.madeItAction}>Mark as cooked</Text>}
-          </Text>
-        </Pressable>
+        <View style={styles.madeIt}>
+          {cooking ? (
+            <Text style={[text.small, { color: role.muted }]}>Updating your kitchen...</Text>
+          ) : (
+            <>
+              <Text style={[text.small, { color: role.muted }]}>Already made it?</Text>
+              <TextLink title="Mark as cooked" onPress={() => !busy && handleCooked()} />
+            </>
+          )}
+        </View>
       </ScrollView>
+
+      {/* The main action stays on screen */}
+      <View style={styles.footer}>
+        <Button
+          title={addingToList ? "Saving..." : needToBuy.length > 0 ? `Add ${needToBuy.length} to list` : "Save recipe"}
+          variant="secondary"
+          onPress={handleAddMissing}
+          disabled={addingToList || busy}
+          style={styles.footerSecondary}
+        />
+        <Button title="Let's cook" onPress={handleLetsCook} disabled={busy} style={styles.footerPrimary} />
+      </View>
 
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </View>
@@ -349,169 +372,53 @@ export default function RecipeDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  stepsLoading: {
+  container: { flex: 1, backgroundColor: role.page },
+  flex: { flex: 1 },
+  header: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter },
+  scroll: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
+  titleBlock: { gap: 10, marginTop: space[6] },
+  facts: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
+    gap: space[4],
+    marginTop: space[6],
+    paddingVertical: space[4],
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: role.line,
   },
-  stepsLoadingText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.neutral[600],
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  scroll: {
-    paddingTop: 60,
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 40,
-  },
-  backButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    alignSelf: "flex-start",
-    marginBottom: 16,
-  },
-  backText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.cta.DEFAULT,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  description: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.neutral[700],
-    marginBottom: 12,
-  },
-  metaTags: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 20,
-  },
-  // Sections
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 12,
-  },
-  // In kitchen rows
-  haveRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    paddingVertical: 11,
-    paddingHorizontal: 15,
-    marginBottom: 6,
-    gap: 10,
-  },
-  haveLabel: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.text,
-    flex: 1,
-  },
-  haveQty: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.neutral[600],
-  },
-  mismatchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingLeft: 42,
-    paddingBottom: 6,
-    marginTop: -2,
-  },
-  mismatchText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.accent[700],
-  },
-  // Need to buy rows
-  needRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.accent[100],
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.accent[300],
-    paddingVertical: 11,
-    paddingHorizontal: 15,
-    marginBottom: 6,
-    gap: 10,
-  },
-  needLabel: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.accent[800],
-    flex: 1,
-  },
-  needQty: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.accent[700],
-  },
-  // Method
-  stepRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    marginBottom: 14,
-  },
-  stepCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.cta[200],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepNum: {
-    fontFamily: fonts.heading,
-    fontSize: 13,
-    color: colors.cta[800],
-  },
-  stepText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.text,
-    flex: 1,
-  },
-  // CTAs
-  ctas: {
-    gap: 10,
-    marginBottom: 12,
-  },
-  madeItLink: {
-    alignSelf: "center",
+  fact: { flex: 1, gap: 2 },
+  sections: { gap: 36, marginTop: space[8] },
+  sectionTitle: { color: role.ink, marginBottom: space[3] },
+  list: { borderTopWidth: 1, borderTopColor: role.line },
+  ingredient: {
+    minHeight: 52,
     paddingVertical: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[3],
+    borderBottomWidth: 1,
+    borderBottomColor: role.line,
   },
-  madeItAction: {
-    fontFamily: fonts.bodySemiBold,
-    color: colors.cta.DEFAULT,
+  amount: { width: 72, color: role.muted, fontVariant: ["tabular-nums"] },
+  method: { gap: 20 },
+  stepsLoading: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  stepsError: { gap: space[3] },
+  step: { flexDirection: "row", alignItems: "flex-start", gap: space[2] },
+  stepNumber: { width: 32, color: role.muted },
+  stepText: { flex: 1, color: role.ink, paddingTop: space[1] },
+  madeIt: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: space[6] },
+  errorBody: { flex: 1, justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2], paddingBottom: space[12] },
+  errorButton: { marginTop: space[4] },
+  footer: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: layout.screenGutter,
+    paddingTop: space[3],
+    paddingBottom: layout.footerBottom,
+    borderTopWidth: 1,
+    borderTopColor: role.line,
+    backgroundColor: role.page,
   },
-  footnote: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    textAlign: "center",
-  },
+  footerSecondary: { flex: 1, paddingHorizontal: space[2] },
+  footerPrimary: { flex: 1.4 },
 });

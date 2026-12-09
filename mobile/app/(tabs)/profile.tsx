@@ -1,29 +1,39 @@
 import { useAuth } from "@clerk/expo";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  Linking,
-} from "react-native";
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import type { ReactNode } from "react";
+import { ChevronRight } from "lucide-react-native";
 import {
   getOnboarding,
   updateOnboarding,
   deleteAccount,
   type OnboardingData,
 } from "../../lib/api";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { layout, role, space, text } from "../../lib/theme";
+import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
+import { OptionList } from "../../components/OptionList";
 import { OptionRow } from "../../components/OptionRow";
 import { PillInput } from "../../components/PillInput";
-import { Tag } from "../../components/Tag";
+import { Row } from "../../components/Row";
+import { Tiles } from "../../components/Tiles";
 import { Toast } from "../../components/Toast";
+import { useCookingBarSpace } from "../../components/ContinueCookingBar";
+import { usePreview } from "../../lib/dev-preview";
+
+/** A heading with its controls 12 below. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text style={[text.heading, { color: role.ink }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
 
 const HOUSEHOLD_OPTIONS = [
   { value: "just_me", label: "Just me" },
@@ -98,6 +108,19 @@ export default function ProfileScreen() {
   const [dislikeText, setDislikeText] = useState("");
 
   const hasLoaded = useRef(false);
+  const barSpace = useCookingBarSpace();
+  const preview = usePreview();
+  const scrollRef = useRef<ScrollView>(null);
+
+  // Development preview: jump to the top or the bottom
+  useEffect(() => {
+    if (!preview || loading) return;
+    const t = setTimeout(() => {
+      if (preview === "bottom") scrollRef.current?.scrollToEnd({ animated: false });
+      else scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [preview, loading]);
 
   const fetchProfile = useCallback(async () => {
     if (hasLoaded.current) return;
@@ -269,149 +292,102 @@ export default function ProfileScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={colors.cta.DEFAULT} />
+      <View style={[styles.container, styles.loading]}>
+        <ActivityIndicator size="large" color={role.green} />
       </View>
     );
   }
 
+  const chevron = <ChevronRight size={18} strokeWidth={1.6} color={role.muted} />;
+
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Household */}
-        <Text style={styles.sectionTitle}>Who's cooking?</Text>
-        <View style={styles.grid}>
-          {HOUSEHOLD_OPTIONS.map((opt) => (
-            <Pressable
-              key={opt.value}
-              onPress={() => selectHousehold(opt.value)}
-              style={[styles.card, household === opt.value && styles.cardSelected]}
-            >
-              <Text
-                style={[
-                  styles.cardLabel,
-                  household === opt.value && styles.cardLabelSelected,
-                ]}
-              >
-                {opt.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={[styles.scroll, { paddingBottom: space[12] + barSpace }]}
 
-        {/* Cooking frequency */}
-        <Text style={styles.sectionTitle}>How often do you cook?</Text>
-        <View style={styles.list}>
-          {FREQUENCY_OPTIONS.map((opt) => (
-            <OptionRow
-              key={opt.value}
-              label={opt.label}
-              selected={frequency === opt.value}
-              onPress={() => selectFrequency(opt.value)}
-            />
-          ))}
-        </View>
+      >
+        <Text style={[text.title, { color: role.ink }]} accessibilityRole="header">
+          Profile
+        </Text>
 
-        {/* Cook times */}
-        <Text style={styles.sectionTitle}>Preferred cook time</Text>
-        <View style={styles.list}>
-          {TIME_OPTIONS.map((opt) => (
-            <OptionRow
-              key={opt.value}
-              label={opt.label}
-              selected={times.includes(opt.value)}
-              onPress={() => toggleTime(opt.value)}
-            />
-          ))}
-        </View>
+        <Section title="Who's cooking?">
+          <Tiles options={HOUSEHOLD_OPTIONS} selected={household as (typeof HOUSEHOLD_OPTIONS)[number]["value"] | null} onSelect={selectHousehold} />
+        </Section>
 
-        {/* Serving size */}
-        <Text style={styles.sectionTitle}>How much do you usually make?</Text>
-        <View style={styles.grid}>
-          {SERVING_OPTIONS.map((opt) => (
-            <Pressable
-              key={opt.value}
-              onPress={() => selectServings(opt.value)}
-              style={[styles.card, servings === opt.value && styles.cardSelected]}
-            >
-              <Text
-                style={[
-                  styles.cardLabel,
-                  servings === opt.value && styles.cardLabelSelected,
-                ]}
-              >
-                {opt.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {/* Favourite cuisines */}
-        <Text style={styles.sectionTitle}>What do you like to eat?</Text>
-        <View style={styles.chips}>
-          {FOOD_LIKES.map((item) => (
-            <Chip
-              key={item}
-              label={item}
-              selected={likes.includes(item)}
-              onPress={() => toggleLike(item)}
-            />
-          ))}
-        </View>
-
-        {/* Dislikes */}
-        <Text style={styles.sectionTitle}>Anything you don't eat?</Text>
-        <PillInput
-          value={dislikeText}
-          onChangeText={setDislikeText}
-          onSubmit={addDislike}
-          placeholder="e.g. shellfish, gluten, cilantro"
-        />
-        {dislikes.length > 0 && (
-          <View style={styles.tags}>
-            {dislikes.map((item) => (
-              <Tag
-                key={item}
-                label={item}
-                variant="accent"
-                onRemove={() => removeDislike(item)}
+        <Section title="How often do you cook?">
+          <OptionList>
+            {FREQUENCY_OPTIONS.map((opt) => (
+              <OptionRow
+                key={opt.value}
+                label={opt.label}
+                selected={frequency === opt.value}
+                onPress={() => selectFrequency(opt.value)}
               />
             ))}
+          </OptionList>
+        </Section>
+
+        <Section title="Preferred cook time">
+          <OptionList>
+            {TIME_OPTIONS.map((opt) => (
+              <OptionRow
+                key={opt.value}
+                kind="check"
+                label={opt.label}
+                selected={times.includes(opt.value)}
+                onPress={() => toggleTime(opt.value)}
+              />
+            ))}
+          </OptionList>
+        </Section>
+
+        <Section title="How much do you usually make?">
+          <Tiles options={SERVING_OPTIONS} selected={servings as (typeof SERVING_OPTIONS)[number]["value"] | null} onSelect={selectServings} />
+        </Section>
+
+        <Section title="What do you like to eat?">
+          <View style={styles.chips}>
+            {FOOD_LIKES.map((item) => (
+              <Chip key={item} label={item} selected={likes.includes(item)} onPress={() => toggleLike(item)} />
+            ))}
           </View>
-        )}
+        </Section>
 
-        {/* Dietary restrictions */}
-        <Text style={styles.sectionTitle}>Dietary restrictions</Text>
-        <View style={styles.chips}>
-          {RESTRICTIONS.map((item) => (
-            <Chip
-              key={item}
-              label={item}
-              selected={restrictions.includes(item)}
-              onPress={() => toggleRestriction(item)}
-            />
-          ))}
-        </View>
+        <Section title="Anything you don't eat?">
+          <PillInput
+            label="Food you don't eat"
+            value={dislikeText}
+            onChangeText={setDislikeText}
+            onSubmit={addDislike}
+            placeholder="Shellfish, gluten, cilantro"
+          />
+          {dislikes.length > 0 && (
+            <View style={styles.chips}>
+              {dislikes.map((item) => (
+                <Chip key={item} label={item} removable onPress={() => removeDislike(item)} />
+              ))}
+            </View>
+          )}
+        </Section>
 
-        {/* Account actions */}
-        <View style={styles.accountSection}>
-          <Pressable
-            style={styles.accountRow}
-            onPress={() => Linking.openURL("https://grovr.app/privacy")}
-          >
-            <Text style={styles.accountRowText}>Privacy policy</Text>
-            <Text style={styles.accountRowArrow}>→</Text>
-          </Pressable>
+        <Section title="Dietary restrictions">
+          <View style={styles.chips}>
+            {RESTRICTIONS.map((item) => (
+              <Chip key={item} label={item} selected={restrictions.includes(item)} onPress={() => toggleRestriction(item)} />
+            ))}
+          </View>
+        </Section>
 
-          <Pressable style={styles.accountRow} onPress={handleSignOut}>
-            <Text style={styles.accountRowText}>Sign out</Text>
-            <Text style={styles.accountRowArrow}>→</Text>
-          </Pressable>
-
-          <Pressable style={styles.deleteRow} onPress={handleDeleteAccount}>
-            <Text style={styles.deleteRowText}>Delete account</Text>
-          </Pressable>
-        </View>
+        <Section title="Account">
+          <View>
+            <OptionList>
+              <Row label="Privacy policy" onPress={() => Linking.openURL("https://grovr.app/privacy")} trail={chevron} />
+              <Row label="Sign out" onPress={handleSignOut} trail={chevron} />
+            </OptionList>
+            <Button title="Delete account" variant="danger" onPress={handleDeleteAccount} style={styles.delete} />
+          </View>
+        </Section>
       </ScrollView>
 
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
@@ -420,99 +396,10 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  center: {
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  scroll: {
-    paddingTop: 66,
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 40,
-  },
-  sectionTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginTop: 28,
-    marginBottom: 12,
-  },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  card: {
-    width: "47%",
-    minHeight: 76,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.lg,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 16,
-  },
-  cardSelected: {
-    backgroundColor: colors.cta[100],
-    borderWidth: 2,
-    borderColor: colors.cta.DEFAULT,
-  },
-  cardLabel: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-  },
-  cardLabelSelected: {
-    color: colors.cta[800],
-  },
-  list: {
-    gap: 10,
-  },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 9,
-  },
-  tags: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 12,
-  },
-  accountSection: {
-    marginTop: 40,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-    paddingTop: 20,
-  },
-  accountRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
-  },
-  accountRowText: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.text,
-  },
-  accountRowArrow: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.neutral[500],
-  },
-  deleteRow: {
-    paddingVertical: 16,
-    alignItems: "center",
-  },
-  deleteRowText: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: "#b91c1c",
-  },
+  container: { flex: 1, backgroundColor: role.page },
+  loading: { justifyContent: "center", alignItems: "center" },
+  scroll: { paddingTop: layout.screenTop, paddingHorizontal: layout.screenGutter, gap: 40 },
+  section: { gap: space[3] },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+  delete: { marginTop: 20, minHeight: 48 },
 });
