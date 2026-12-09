@@ -44,9 +44,9 @@ export function Button({ title, onPress, variant = "primary", compact, disabled 
         {
           minHeight: compact ? layout.minTapTarget : layout.ctaHeight,
           paddingHorizontal: compact ? 14 : 20,
-          // minHeight plus padding, so large text never clips. 2 more below, so the label sits centered above the lip
+          // minHeight plus padding, so large text never clips. 2 more below a lip, so the label sits centered above it
           paddingTop: 8,
-          paddingBottom: 10,
+          paddingBottom: v.edge ? 10 : 8,
           backgroundColor: pressed ? v.pressed : v.bg,
           borderColor: v.border,
           transform: [{ translateY: pressed ? 2 : 0 }],

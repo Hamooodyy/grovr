@@ -49,7 +49,7 @@ export default function CookingPreferencesScreen() {
           onPress={() => {
             if (!canContinue) return;
             router.push({
-              pathname: "/(onboarding)/ready",
+              pathname: "/(onboarding)/scan",
               params: {
                 ...params,
                 cookingTimes: JSON.stringify(times),

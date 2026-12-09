@@ -8,6 +8,7 @@ import Household from "../(onboarding)/household";
 import FoodPreferences from "../(onboarding)/food-preferences";
 import CookingPreferences from "../(onboarding)/cooking-preferences";
 import Ready from "../(onboarding)/ready";
+import OnboardingScan from "../(onboarding)/scan";
 import { CouldNotConnect } from "../../components/CouldNotConnect";
 import { BrandedLoader } from "../../components/BrandedLoader";
 
@@ -25,6 +26,7 @@ const screens: Record<string, ComponentType> = {
   "food-preferences": FoodPreferences,
   "cooking-preferences": CookingPreferences,
   ready: Ready,
+  scan: OnboardingScan,
   launch: BrandedLoader,
   offline: () => <CouldNotConnect onRetry={() => {}} />,
 };
