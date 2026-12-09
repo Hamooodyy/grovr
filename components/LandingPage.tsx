@@ -8,7 +8,7 @@ const SUBHEADLINE =
 const STEPS: { title: string; desc: string }[] = [
   {
     title: "Tell Grovr what you have",
-    desc: "Add ingredients to your pantry. Grovr tracks freshness and lets you know what to use soon.",
+    desc: "Add ingredients to your pantry, or simply scan your kitchen. Grovr tracks freshness so you don't have to.",
   },
   {
     title: "Get personalized recipes",
