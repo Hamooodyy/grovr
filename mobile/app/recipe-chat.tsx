@@ -104,7 +104,8 @@ export default function RecipeChatScreen() {
   const reduced = useReducedMotion();
 
   // The opening logo hides while the keyboard is up (see the opening screen below)
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  // Starts from the keyboard's current state, in case it's already up when the screen opens
+  const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
   // Set when the logo first hides, so it comes back full instead of replaying its fill
   const logoPlayed = useRef(false);
   useEffect(() => {
@@ -373,12 +374,18 @@ export default function RecipeChatScreen() {
       </ScrollView>
 
       <View style={[styles.footer, showFollowUps && styles.footerRule]}>
-        {opening && status !== "limit" && (
-          <View style={styles.suggestions}>
+        {/* Hidden while typing: they've chosen to write their own, and the greeting
+            and kitchen tiles need the room above the keyboard */}
+        {opening && status !== "limit" && !keyboardOpen && (
+          <Animated.View
+            style={styles.suggestions}
+            entering={reduced ? undefined : FadeIn.duration(200)}
+            exiting={reduced ? undefined : FadeOut.duration(150)}
+          >
             {SUGGESTIONS.map((s) => (
               <Button key={s} title={s} variant="secondary" compact onPress={() => handleSend(s)} />
             ))}
-          </View>
+          </Animated.View>
         )}
         {showFollowUps && (
           <Animated.View entering={reduced ? undefined : FadeIn.delay(400).duration(250)} style={styles.followUpsWrap}>
