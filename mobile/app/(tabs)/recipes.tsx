@@ -346,16 +346,14 @@ export default function RecipesScreen() {
   const withNeed = searched.map((r) => ({ r, need: countKitchenMatches(r.ingredients, pantryData).need }));
   const cookbookSections =
     cookbookTab === "saved"
-      ? [
-          { title: "Ready to cook now", data: withNeed.filter((x) => x.need === 0).map((x) => x.r) },
-          {
-            title: "Want to cook",
-            data: withNeed
-              .filter((x) => x.need > 0)
-              .sort((a, b) => a.need - b.need)
-              .map((x) => x.r),
-          },
-        ].filter((section) => section.data.length > 0)
+      ? searched.length > 0
+        ? [
+            {
+              title: "", // one list: the fewest missing ingredients (ready to cook now) first
+              data: [...withNeed].sort((a, b) => a.need - b.need).map((x) => x.r),
+            },
+          ]
+        : []
       : searched.length > 0
       ? [
           {
