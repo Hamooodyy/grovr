@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Cook mode, step</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3d5a3e}a:hover{color:#2e452f}
+input::placeholder{color:#645c50;opacity:1}
+.b{transition:transform .09s ease-out,box-shadow .09s ease-out}
+.b:active{transform:translateY(2px);box-shadow:none !important}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #201e1d;outline-offset:2px}
+@keyframes grow{from{transform:scaleY(.2);opacity:.2}to{transform:scaleY(1);opacity:1} }
+.grow{transform-origin:bottom;animation:grow .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{transform:translateY(60px);opacity:0}to{transform:translateY(0);opacity:1} }
+.rise{animation:rise .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes stock{0%{opacity:0;transform:translateY(-7px)}10%{opacity:1;transform:translateY(0)}88%{opacity:1}100%{opacity:0} }
+.stock{animation:stock 3.6s cubic-bezier(.2,.8,.2,1) infinite both}
+@keyframes stock1{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)} }
+.stock1{animation:stock1 .36s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.72} }
+.pulse{animation:pulse 1.2s ease-in-out infinite}
+
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important} }
+</style>
+</head>
+<body>
+<div data-root style="position: relative; width: 390px; min-height: 844px; box-sizing: border-box; background: #1f3020; color: #f5ead8; font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; display: flex; flex-direction: column; overflow: hidden; "><main style="flex: 1; box-sizing: border-box; padding: 64px 24px 24px; display: flex; flex-direction: column; gap: 0px; "><div style="display: flex; flex-direction: column; gap: 8px; "><div style="display: flex; align-items: center; gap: 4px; margin: -8px 0 4px"><a class="b" href="KitchenCooking.html" aria-label="Leave Cook mode" style="width: 44px; height: 44px; flex: none; box-sizing: border-box; border: 1px solid rgba(245,234,216,0.55); padding: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; "><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f5ead8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><path d="M18 6 6 18"></path> <path d="m6 6 12 12"></path></svg></a>
+<div style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #f5ead8; font-weight: 500; flex: 1; min-width: 0; padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Lemon chicken with wilted spinach</div>
+<div style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #c8d9c9; font-variant-numeric: tabular-nums">4 of 5</div></div>
+<div aria-hidden="true" style="display: flex; gap: 4px"><div style="flex: 1; height: 3px; border-radius: 1.5px; background: #f5ead8"></div><div style="flex: 1; height: 3px; border-radius: 1.5px; background: #f5ead8"></div><div style="flex: 1; height: 3px; border-radius: 1.5px; background: #f5ead8"></div><div style="flex: 1; height: 3px; border-radius: 1.5px; background: #f5ead8"></div><div style="flex: 1; height: 3px; border-radius: 1.5px; background: rgba(245,234,216,0.24)"></div></div></div>
+<div style="display: flex; align-items: center; gap: 0px; margin-top: 20px"><div class="" style="box-sizing: border-box; height: 56px; padding: 0 4px 0 14px; border-radius: 12px; background: #3d5a3e; display: flex; align-items: center; gap: 10px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f5ead8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><line x1="10" x2="14" y1="2" y2="2"></line> <line x1="12" x2="15" y1="14" y2="11"></line> <circle cx="12" cy="14" r="8"></circle></svg><div style="margin: 0; font-size: 20px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: #f5ead8; ">06:42</div><div style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #c8d9c9; ">Step 1</div><button class="b" type="button" aria-label="Dismiss timer" style="width: 44px; height: 44px; flex: none; box-sizing: border-box; border: 1px solid transparent; padding: 0; border-radius: 50%; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; "><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f5ead8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><path d="M18 6 6 18"></path> <path d="m6 6 12 12"></path></svg></button></div></div>
+<h1 style="margin: 0; font-size: 28px; line-height: 38px; font-weight: 400; letter-spacing: -0.3px; color: #f5ead8; text-wrap: balance; margin-top: 28px; text-wrap: pretty">Pour in the stock and the juice of one lemon. Simmer for 12 minutes, until the chicken is cooked through.</h1>
+<button class="b" type="button" style="box-sizing: border-box; height: 54px; padding: 0 20px 0px; border: 1px solid rgba(245,234,216,0.55); border-radius: 12px; background: transparent; color: #f5ead8; font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; white-space: nowrap; cursor: pointer; margin-top: 24px; align-self: flex-start"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f5ead8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><line x1="10" x2="14" y1="2" y2="2"></line> <line x1="12" x2="15" y1="14" y2="11"></line> <circle cx="12" cy="14" r="8"></circle></svg>Start 12 min timer</button>
+<div style="display: flex; flex-direction: column; gap: 0px; margin-top: 32px"><div style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 600; color: #c8d9c9; padding-bottom: 8px">For this step</div>
+<div style="display: flex; align-items: center; gap: 0px; min-height: 48px; border-bottom: 1px solid rgba(245,234,216,0.2)"><div style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 400; color: #c8d9c9; width: 88px; flex: none">1 cup</div>
+<div style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 400; color: #f5ead8; ">Chicken stock</div></div>
+<div style="display: flex; align-items: center; gap: 0px; min-height: 48px; border-bottom: 1px solid rgba(245,234,216,0.2)"><div style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 400; color: #c8d9c9; width: 88px; flex: none">2 ct</div>
+<div style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 400; color: #f5ead8; ">Lemons</div></div></div></main><footer style="box-sizing: border-box; padding: 12px 24px 40px; display: flex; flex-direction: column; gap: 12px; background: #1f3020; "><a href="CookAsk.html" style="box-sizing: border-box; height: 52px; padding: 0 16px; border: 1px solid rgba(245,234,216,0.55); border-radius: 12px; display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: 16px; line-height: 24px; font-weight: 400; color: #c8d9c9"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c8d9c9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"></path></svg><span style="flex: 1">Ask about this step</span></a>
+<div style="display: flex; align-items: center; gap: 8px; "><a class="b" href="CookPrep.html" style="box-sizing: border-box; height: 54px; padding: 0 20px 0px; border: 1px solid rgba(245,234,216,0.55); border-radius: 12px; background: transparent; color: #f5ead8; font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; white-space: nowrap; cursor: pointer; flex: 1">Back</a>
+<a class="b" href="CookFinish.html" style="box-sizing: border-box; height: 54px; padding: 0 20px 2px; border: 1px solid #f5ead8; border-radius: 12px; background: #f5ead8; color: #1f3020; box-shadow: inset 0 -2px 0 #dcd3c4, 0 1px 2px rgba(46,43,37,0.16); font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; white-space: nowrap; cursor: pointer; flex: 2">Next</a></div></footer></div>
+</body>
+</html>

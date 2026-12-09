@@ -1,23 +1,10 @@
 import { useAuth } from "@clerk/expo";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Picker } from "@react-native-picker/picker";
 import * as Haptics from "expo-haptics";
-import {
-  View,
-  Text,
-  Pressable,
-  TextInput,
-  StyleSheet,
-  FlatList,
-  ActivityIndicator,
-  Alert,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
-import { Camera } from "lucide-react-native";
+import { Camera, ChevronRight, Plus } from "lucide-react-native";
 import {
   getPantryItems,
   addPantryItem,
@@ -25,13 +12,21 @@ import {
   updatePantryItem,
   type PantryItemResponse,
 } from "../../lib/api";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { layout, role, space, text } from "../../lib/theme";
 import { Chip } from "../../components/Chip";
-import { Tag } from "../../components/Tag";
 import { Button } from "../../components/Button";
+import { Field } from "../../components/Field";
+import { Row } from "../../components/Row";
+import { Sheet } from "../../components/Sheet";
+import { Tabs } from "../../components/Tabs";
+import { WheelPicker } from "../../components/WheelPicker";
+import { useCookingBarSpace } from "../../components/ContinueCookingBar";
+import { DOT } from "../../components/RecipeCard";
 import { Toast } from "../../components/Toast";
 import { QUANTITIES, UNITS, quantityOptions } from "../../lib/pantry-options";
 import { takeFlash } from "../../lib/flash";
+import { usePreview } from "../../lib/dev-preview";
+import { endCook, getCookSession, startCook, startTimer, updateCook } from "../../lib/cook-session";
 
 const CATEGORY_ORDER = ["fridge", "spice", "pantry"] as const;
 
@@ -44,29 +39,32 @@ const CATEGORY_META: Record<string, {
   fridge: {
     label: "Fridge",
     emptyTitle: "Nothing in the fridge yet.",
-    emptyBody: "Snap a photo to add everything at once, or tap + Add.",
+    emptyBody: "Snap a photo to add everything at once, or tap Add for one item.",
     addTitle: "Add to fridge",
   },
   spice: {
     label: "Spice rack",
     emptyTitle: "No spices yet.",
-    emptyBody: "Snap a photo to add everything at once, or tap + Add.",
+    emptyBody: "Snap a photo to add everything at once, or tap Add for one item.",
     addTitle: "Add to spice rack",
   },
   pantry: {
     label: "Pantry",
     emptyTitle: "Pantry is empty.",
-    emptyBody: "Snap a photo to add everything at once, or tap + Add.",
+    emptyBody: "Snap a photo to add everything at once, or tap Add for one item.",
     addTitle: "Add to pantry",
   },
 };
 
-const STATUS_TAG: Record<string, { label: string; variant: "accent" | "accent2" | "neutral" }> = {
-  fresh: { label: "Fresh", variant: "accent2" },
-  use_soon: { label: "Use soon", variant: "accent" },
-  urgent: { label: "Use today", variant: "accent" },
-  expired: { label: "Expired", variant: "neutral" },
+/** Status is a word on the right of the row, never a badge */
+const STATUS_WORD: Record<string, { label: string; color: string; strong: boolean }> = {
+  fresh: { label: "Fresh", color: role.sage, strong: false },
+  use_soon: { label: "Use soon", color: role.clay, strong: true },
+  urgent: { label: "Use today", color: role.clay, strong: true },
+  expired: { label: "Expired", color: role.muted, strong: false },
 };
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 
 export default function PantryScreen() {
@@ -92,13 +90,38 @@ export default function PantryScreen() {
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
+  const barSpace = useCookingBarSpace();
+  const preview = usePreview();
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
 
   const fetchItems = useCallback(async () => {
     try {
       const token = await getTokenRef.current();
       if (!token) return;
       const data = await getPantryItems(token);
-      setItems(data.items);
+      const p = previewRef.current;
+      // Development previews: empty kitchen, the add and edit sheets, mid-cook
+      setItems(p === "empty" ? [] : data.items);
+      if (p) {
+        setShowAdd(p === "add");
+        if (p === "edit" && data.items[0]) openEdit(data.items[0]);
+        else setEditingItem(null);
+      }
+      if (p === "cooking" && !getCookSession()) {
+        startCook({
+          title: "Lemon chicken with wilted spinach",
+          description: "",
+          cookTime: "35 min",
+          difficulty: "Easy",
+          servings: 2,
+          ingredients: [],
+          instructions: ["", "", "", "", ""],
+        });
+        updateCook({ phase: "steps", step: 3 });
+        startTimer("Step 4", 402);
+      }
+      if (p !== "cooking" && __DEV__ && getCookSession()?.original.title === "Lemon chicken with wilted spinach" && getCookSession()?.original.description === "") endCook();
     } catch { /* ignore */ } finally {
       setLoading(false);
     }
@@ -107,13 +130,14 @@ export default function PantryScreen() {
   useFocusEffect(
     useCallback(() => {
       if (sessionId) fetchItems();
+      // (re-run when a preview changes)
       // Coming back from a photo scan: confirm what was added and show that area
       const flash = takeFlash();
       if (flash) {
         setToast(flash.message);
         if (flash.area) setActiveTab(flash.area);
       }
-    }, [fetchItems, sessionId])
+    }, [fetchItems, sessionId, preview])
   );
 
   function openScan() {
@@ -255,8 +279,8 @@ export default function PantryScreen() {
 
   function renderLeftActions(item: PantryItemResponse) {
     return (
-      <Pressable style={styles.swipeAction} onPress={() => handleRemove(item)}>
-        <Text style={styles.swipeText}>Remove</Text>
+      <Pressable style={styles.swipeAction} onPress={() => handleRemove(item)} accessibilityRole="button">
+        <Text style={[text.strong, { color: role.page }]}>Remove</Text>
       </Pressable>
     );
   }
@@ -270,8 +294,8 @@ export default function PantryScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={colors.cta.DEFAULT} />
+      <View style={[styles.container, styles.loading]}>
+        <ActivityIndicator size="large" color={role.green} />
       </View>
     );
   }
@@ -283,221 +307,143 @@ export default function PantryScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.lead}>
-              {totalItems > 0
-                ? `${totalItems} item${totalItems === 1 ? "" : "s"}`
-                : "Add a few items to get started."}
-            </Text>
-          </View>
-          <View style={styles.headerButtons}>
-            <Pressable
-              style={({ pressed }) => [styles.scanBtn, pressed && { opacity: 0.7 }]}
-              onPress={openScan}
-              accessibilityLabel="Scan your kitchen with a photo"
-            >
-              <Camera size={16} color={colors.cta.DEFAULT} />
-              <Text style={styles.scanBtnText}>Scan</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.7 }]}
-              onPress={() => { setNewName(""); setPickerQty(1); setPickerUnit("ct"); setShowAdd(true); }}
-            >
-              <Text style={styles.addBtnText}>+ Add</Text>
-            </Pressable>
-          </View>
+          <Text style={[text.title, styles.title]} accessibilityRole="header">
+            My kitchen
+          </Text>
+          <Button
+            title="Scan"
+            variant="secondary"
+            compact
+            icon={<Camera size={18} strokeWidth={1.8} color={role.ink} />}
+            onPress={openScan}
+          />
+          <Button
+            title="Add"
+            compact
+            icon={<Plus size={18} strokeWidth={2} color={role.page} />}
+            onPress={() => {
+              setNewName("");
+              setPickerQty(1);
+              setPickerUnit("ct");
+              setShowAdd(true);
+            }}
+          />
         </View>
-
-        {/* Category tabs */}
-        <View style={styles.categoryTabs}>
-          {CATEGORY_ORDER.map((cat) => {
-            const active = activeTab === cat;
-            return (
-              <Pressable
-                key={cat}
-                onPress={() => setActiveTab(cat)}
-                style={[styles.categoryTab, active && styles.categoryTabActive]}
-              >
-                <Text style={[styles.categoryTabText, active && styles.categoryTabTextActive]}>
-                  {CATEGORY_META[cat].label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <Tabs
+          items={CATEGORY_ORDER.map((cat) => ({ key: cat, label: CATEGORY_META[cat].label }))}
+          selected={activeTab as (typeof CATEGORY_ORDER)[number]}
+          onSelect={setActiveTab}
+        />
       </View>
-
-      {/* Add sheet */}
-      <Modal visible={showAdd} transparent animationType="slide">
-        <KeyboardAvoidingView
-          style={styles.sheetOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <Pressable style={styles.sheetBackdrop} onPress={() => setShowAdd(false)} />
-          <View style={styles.sheetContent}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>{meta?.addTitle ?? "Add item"}</Text>
-            <TextInput
-              style={styles.sheetInput}
-              placeholder="Item name (e.g. chicken breast)"
-              placeholderTextColor={colors.neutral[500]}
-              value={newName}
-              onChangeText={setNewName}
-              autoFocus
-            />
-            <View style={styles.pickerRow}>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Qty</Text>
-                <Picker
-                  selectedValue={pickerQty}
-                  onValueChange={setPickerQty}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {QUANTITIES.map((q) => (
-                    <Picker.Item key={q} label={String(q)} value={q} />
-                  ))}
-                </Picker>
-              </View>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Unit</Text>
-                <Picker
-                  selectedValue={pickerUnit}
-                  onValueChange={setPickerUnit}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {UNITS.map((u) => (
-                    <Picker.Item key={u} label={u} value={u} />
-                  ))}
-                </Picker>
-              </View>
-            </View>
-            <View style={styles.sheetActions}>
-              <Button title={adding ? "Adding..." : "Add item"} onPress={handleAdd} disabled={adding || !newName.trim()} />
-              <Button title="Cancel" variant="secondary" onPress={() => setShowAdd(false)} />
-            </View>
-            <Text style={styles.sheetNote}>
-              Quantity is optional.
-            </Text>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
 
       {/* Items */}
       {filteredItems.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>{meta?.emptyTitle}</Text>
-          <Text style={styles.emptyBody}>{meta?.emptyBody}</Text>
-          <Button
-            title={`Snap your ${meta?.label.toLowerCase() ?? "kitchen"}`}
-            onPress={openScan}
-            style={styles.emptyScanBtn}
-          />
+        <View style={[styles.empty, { paddingBottom: space[12] + barSpace }]}>
+          <Text style={[text.heading, { color: role.ink }]}>{meta?.emptyTitle}</Text>
+          <Text style={[text.body, { color: role.muted }]}>{meta?.emptyBody}</Text>
+          <Button title={`Snap your ${meta?.label.toLowerCase() ?? "kitchen"}`} onPress={openScan} style={styles.emptyButton} />
         </View>
       ) : (
         <FlatList
           data={filteredItems}
           keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={[styles.listContent, { paddingBottom: space[12] + barSpace }]}
           renderItem={({ item }) => {
-            const st = STATUS_TAG[item.status] ?? STATUS_TAG.fresh;
+            const st = STATUS_WORD[item.status] ?? STATUS_WORD.fresh;
             const hasQty = item.quantity != null && item.unit;
-            const subLine = hasQty
-              ? `${item.quantity} ${item.unit} · added ${daysAgo(item.addedAt)}`
+            const detail = hasQty
+              ? `${item.quantity} ${item.unit}${DOT}added ${daysAgo(item.addedAt)}`
               : item.category === "spice"
               ? "Staple"
               : `added ${daysAgo(item.addedAt)}`;
-
             return (
-              <Swipeable
-                renderLeftActions={() => renderLeftActions(item)}
-                overshootLeft={false}
-              >
-                <Pressable style={styles.itemRow} onPress={() => openEdit(item)}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemName}>{item.name}</Text>
-                    <Text style={styles.itemSub}>{subLine}</Text>
-                  </View>
-                  <Tag label={st.label} variant={st.variant} />
-                </Pressable>
+              <Swipeable renderLeftActions={() => renderLeftActions(item)} overshootLeft={false}>
+                <Row
+                  label={capitalize(item.name)}
+                  detail={detail}
+                  onPress={() => openEdit(item)}
+                  trail={
+                    <View style={styles.trail}>
+                      <Text style={[st.strong ? text.smallStrong : text.small, { color: st.color }]}>{st.label}</Text>
+                      <ChevronRight size={18} strokeWidth={1.6} color={role.muted} />
+                    </View>
+                  }
+                />
               </Swipeable>
             );
           }}
-          contentContainerStyle={styles.listContent}
+          ListFooterComponent={
+            <View style={styles.listFooter}>
+              <Text style={[text.small, { color: role.muted }]}>Freshness is estimated. Trust your eyes and nose.</Text>
+              {expiredItems.length > 0 && (
+                <Button title={`Clear ${expiredItems.length} expired`} variant="secondary" onPress={handleClearExpired} />
+              )}
+            </View>
+          }
         />
       )}
 
-      {/* Disclaimer */}
-      {filteredItems.length > 0 && (
-        <Text style={styles.disclaimer}>
-          Freshness is estimated. Trust your eyes and nose.
-        </Text>
-      )}
-
-      {expiredItems.length > 0 && (
-        <View style={styles.footer}>
-          <Button
-            title={`Clear ${expiredItems.length} expired`}
-            variant="secondary"
-            onPress={handleClearExpired}
-          />
-        </View>
-      )}
-
-      {/* Edit sheet */}
-      <Modal visible={editingItem !== null} transparent animationType="slide">
-        <View style={styles.sheetOverlay}>
-          <Pressable style={styles.sheetBackdrop} onPress={() => setEditingItem(null)} />
-          <View style={styles.sheetContent}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>{editingItem ? `Edit: ${editingItem.name}` : "Edit"}</Text>
-            <View style={styles.editCategoryRow}>
-              {CATEGORY_ORDER.map((cat) => (
-                <Chip
-                  key={cat}
-                  label={CATEGORY_META[cat].label}
-                  selected={editCategory === cat}
-                  onPress={() => setEditCategory(cat)}
-                  style={{ flex: 1, alignItems: "center" }}
-                />
-              ))}
+      {/* Add sheet */}
+      <Sheet visible={showAdd} onClose={() => setShowAdd(false)} title={meta?.addTitle ?? "Add item"}>
+        <View style={styles.sheetBody}>
+          <Field label="Item name" placeholder="Chicken breast" value={newName} onChangeText={setNewName} autoFocus />
+          <View style={styles.wheels}>
+            <View style={styles.wheelCol}>
+              <Text style={[text.smallStrong, { color: role.ink }]}>Quantity</Text>
+              <WheelPicker label="Quantity" values={QUANTITIES} selected={pickerQty} onChange={setPickerQty} />
             </View>
-            <View style={styles.pickerRow}>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Qty</Text>
-                <Picker
-                  selectedValue={editQty}
-                  onValueChange={setEditQty}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {/* Includes the item's own quantity (e.g. 15 eggs from a scan) so it shows correctly */}
-                  {quantityOptions(editingItem?.quantity ?? 1).map((q) => (
-                    <Picker.Item key={q} label={String(q)} value={q} />
-                  ))}
-                </Picker>
-              </View>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Unit</Text>
-                <Picker
-                  selectedValue={editUnit}
-                  onValueChange={setEditUnit}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {UNITS.map((u) => (
-                    <Picker.Item key={u} label={u} value={u} />
-                  ))}
-                </Picker>
-              </View>
-            </View>
-            <View style={styles.sheetActions}>
-              <Button title="Save" onPress={saveEdit} />
-              <Button title="Cancel" variant="secondary" onPress={() => setEditingItem(null)} />
+            <View style={styles.wheelCol}>
+              <Text style={[text.smallStrong, { color: role.ink }]}>Unit</Text>
+              <WheelPicker label="Unit" values={UNITS} selected={pickerUnit} onChange={setPickerUnit} />
             </View>
           </View>
         </View>
-      </Modal>
+        <View style={styles.sheetActions}>
+          <Button title={adding ? "Adding..." : "Add item"} onPress={handleAdd} disabled={adding || !newName.trim()} />
+          <Button title="Cancel" variant="quiet" onPress={() => setShowAdd(false)} />
+        </View>
+      </Sheet>
+
+      {/* Edit sheet */}
+      <Sheet
+        visible={editingItem !== null}
+        onClose={() => setEditingItem(null)}
+        title={editingItem ? `Edit ${editingItem.name.toLowerCase()}` : "Edit"}
+      >
+        <View style={styles.sheetBody}>
+          <View style={styles.areas}>
+            {CATEGORY_ORDER.map((cat) => (
+              <Chip
+                key={cat}
+                label={CATEGORY_META[cat].label}
+                selected={editCategory === cat}
+                onPress={() => setEditCategory(cat)}
+                style={styles.area}
+              />
+            ))}
+          </View>
+          <View style={styles.wheels}>
+            <View style={styles.wheelCol}>
+              <Text style={[text.smallStrong, { color: role.ink }]}>Quantity</Text>
+              {/* Includes the item's own quantity (e.g. 15 eggs from a scan) so it shows correctly */}
+              <WheelPicker
+                label="Quantity"
+                values={quantityOptions(editingItem?.quantity ?? 1)}
+                selected={editQty}
+                onChange={setEditQty}
+              />
+            </View>
+            <View style={styles.wheelCol}>
+              <Text style={[text.smallStrong, { color: role.ink }]}>Unit</Text>
+              <WheelPicker label="Unit" values={UNITS} selected={editUnit} onChange={setEditUnit} />
+            </View>
+          </View>
+        </View>
+        <View style={styles.sheetActions}>
+          <Button title="Save" onPress={saveEdit} />
+          <Button title="Cancel" variant="quiet" onPress={() => setEditingItem(null)} />
+        </View>
+      </Sheet>
 
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </GestureHandlerRootView>
@@ -505,246 +451,22 @@ export default function PantryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-  },
-  header: {
-    paddingTop: 66,
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 8,
-  },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  lead: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginTop: 2,
-  },
-  addBtn: {
-    minHeight: 44,
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingHorizontal: 16,
-    justifyContent: "center",
-  },
-  headerButtons: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  scanBtn: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingHorizontal: 14,
-  },
-  scanBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.cta.DEFAULT,
-  },
-  emptyScanBtn: {
-    marginTop: 20,
-    alignSelf: "stretch",
-  },
-  addBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.bg,
-  },
-  categoryTabs: {
-    flexDirection: "row",
-    gap: 8,
-    backgroundColor: colors.neutral[200],
-    borderRadius: radii.pill,
-    padding: 4,
-  },
-  categoryTab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    alignItems: "center",
-  },
-  categoryTabActive: {
-    backgroundColor: colors.cta.DEFAULT,
-  },
-  categoryTabText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.neutral[600],
-  },
-  categoryTabTextActive: {
-    color: colors.bg,
-  },
-  // Items
-  listContent: {
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 16,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 26,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    gap: 10,
-  },
-  itemName: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-  },
-  itemSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    marginTop: 1,
-  },
-  // Swipe
-  swipeAction: {
-    backgroundColor: colors.cta.DEFAULT,
-    justifyContent: "center",
-    alignItems: "flex-start",
-    paddingLeft: 20,
-    borderRadius: 26,
-    marginBottom: 8,
-    width: 100,
-  },
-  swipeText: {
-    fontFamily: fonts.bodySemiBold,
-    color: colors.bg,
-    fontSize: 14,
-  },
-  // Empty
-  emptyTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  emptyBody: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.neutral[600],
-    textAlign: "center",
-  },
-  // Disclaimer
-  footer: {
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 16,
-  },
-  disclaimer: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    textAlign: "center",
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 12,
-  },
-  // Sheets
-  sheetOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  sheetBackdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  sheetContent: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingBottom: 40,
-    paddingHorizontal: layout.screenGutter,
-  },
-  sheetHandle: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.neutral[400],
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 14,
-  },
-  sheetTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 12,
-  },
-  sheetInput: {
-    minHeight: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  sheetActions: {
-    gap: 8,
-    marginTop: 8,
-  },
-  sheetNote: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    textAlign: "center",
-    marginTop: 10,
-  },
-  pickerRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  pickerCol: {
-    flex: 1,
-    alignItems: "center",
-  },
-  pickerLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.neutral[600],
-    marginBottom: 4,
-  },
-  picker: {
-    width: "100%",
-    height: 150,
-  },
-  pickerItem: {
-    fontFamily: fonts.body,
-    fontSize: 18,
-    color: colors.text,
-  },
-  editCategoryRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 12,
-  },
+  container: { flex: 1, backgroundColor: role.page },
+  loading: { justifyContent: "center", alignItems: "center" },
+  header: { paddingTop: layout.screenTop, paddingHorizontal: layout.screenGutter, gap: space[3] },
+  headerTop: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  title: { flex: 1, color: role.ink },
+  listContent: { paddingHorizontal: layout.screenGutter },
+  trail: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  // Square corners, so it sits flush with the row
+  swipeAction: { backgroundColor: role.clay, justifyContent: "center", paddingHorizontal: space[6] },
+  listFooter: { marginTop: space[4], gap: space[4] },
+  empty: { flex: 1, justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2] },
+  emptyButton: { marginTop: space[4] },
+  sheetBody: { gap: 20 },
+  areas: { flexDirection: "row", gap: space[2] },
+  area: { flex: 1, paddingHorizontal: 0 },
+  wheels: { flexDirection: "row", gap: space[3] },
+  wheelCol: { flex: 1, gap: space[2] },
+  sheetActions: { gap: 10, marginTop: 20 },
 });

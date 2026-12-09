@@ -1,9 +1,11 @@
-import { StyleSheet } from "react-native";
+import { Pressable } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { ChevronRight } from "lucide-react-native";
 import type { ChatRecipe, PantryItemResponse } from "../../lib/api";
+import { role } from "../../lib/theme";
 import { RecipeCard } from "../RecipeCard";
 
-/** A recipe card in the chat: the shared card, fading in after `delay` ms so cards arrive one by one. */
+/** A recipe in the chat: the shared recipe row ending in a chevron, fading in after `delay` ms so they arrive one by one. */
 
 interface ChatRecipeCardProps {
   recipe: ChatRecipe;
@@ -16,13 +18,17 @@ interface ChatRecipeCardProps {
 export function ChatRecipeCard({ recipe, pantry, delay, animate, onPress }: ChatRecipeCardProps) {
   return (
     <Animated.View entering={animate ? FadeIn.delay(delay).duration(280) : undefined}>
-      <RecipeCard recipe={recipe} pantry={pantry} onPress={onPress} style={styles.card} />
+      <RecipeCard
+        recipe={recipe}
+        pantry={pantry}
+        onPress={onPress}
+        dense
+        footer={
+          <Pressable onPress={onPress} hitSlop={12} accessibilityLabel={`Open ${recipe.title}`}>
+            <ChevronRight size={20} strokeWidth={1.6} color={role.muted} />
+          </Pressable>
+        }
+      />
     </Animated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    marginBottom: 10,
-  },
-});

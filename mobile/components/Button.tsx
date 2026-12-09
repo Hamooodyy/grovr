@@ -1,88 +1,85 @@
-import { Pressable, Text, StyleSheet, ViewStyle, TextStyle } from "react-native";
-import { colors, radii, type as typ, fonts, layout } from "../lib/theme";
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import * as Haptics from "expo-haptics";
+import { layout, radii, role, space, text } from "../lib/theme";
 
-type Variant = "primary" | "secondary" | "ghost";
+type Variant = "primary" | "secondary" | "quiet" | "danger" | "cream" | "dark" | "ghost";
 
 interface ButtonProps {
   title: string;
   onPress: () => void;
+  /** primary: the main action. secondary: an alternative. quiet: Cancel and Skip. cream and dark: on green or night only. */
   variant?: Variant;
+  /** 44 tall, for use inside a list or card */
+  compact?: boolean;
+  /** 36 tall with a 44 tap area, only for Add more on a checked list row */
+  small?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
+  icon?: ReactNode;
+  style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ title, onPress, variant = "primary", disabled = false, style }: ButtonProps) {
+/** edge: the darker lip along the bottom that the button presses down into */
+const look: Record<Variant, { bg: string; pressed: string; fg: string; border: string; edge: string | null }> = {
+  primary: { bg: role.green, pressed: role.greenPressed, fg: role.page, border: role.green, edge: role.greenPressed },
+  secondary: { bg: role.paper, pressed: role.sand, fg: role.ink, border: role.outline, edge: role.track },
+  quiet: { bg: "transparent", pressed: role.sand, fg: role.ink, border: role.outline, edge: null },
+  danger: { bg: "transparent", pressed: role.sand, fg: role.clay, border: role.clay, edge: null },
+  cream: { bg: role.page, pressed: role.sand, fg: role.night, border: role.page, edge: role.faint },
+  dark: { bg: "transparent", pressed: role.green, fg: role.page, border: "rgba(245, 234, 216, 0.55)", edge: null },
+  ghost: { bg: "transparent", pressed: role.sand, fg: role.ink, border: role.outline, edge: null }, // old name for quiet
+};
+
+export function Button({ title, onPress, variant = "primary", compact, small, disabled = false, icon, style }: ButtonProps) {
+  const v = look[variant];
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        onPress();
+      }}
       disabled={disabled}
+      hitSlop={small ? 4 : undefined}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
-        variantStyles[variant],
-        pressed && !disabled && pressedStyles[variant],
+        {
+          minHeight: small ? 36 : compact ? layout.minTapTarget : layout.ctaHeight,
+          paddingHorizontal: small ? 12 : compact ? 14 : 20,
+          // minHeight plus padding, so large text never clips. 2 more below a lip, so the label sits centered above it
+          paddingTop: small ? 4 : 8,
+          paddingBottom: (small ? 4 : 8) + (v.edge ? 2 : 0),
+          backgroundColor: pressed ? v.pressed : v.bg,
+          borderColor: v.border,
+          transform: [{ translateY: pressed ? 2 : 0 }],
+        },
         disabled && styles.disabled,
         style,
       ]}
     >
-      <Text style={[styles.labelBase, labelStyles[variant]]}>
-        {title}
-      </Text>
+      {({ pressed }) => (
+        <>
+          {/* The lip: 2 tall inside the border. It goes when pressed, as the button moves down 2 */}
+          {v.edge && !pressed ? <View pointerEvents="none" style={[styles.lip, { backgroundColor: v.edge }]} /> : null}
+          {icon}
+          <Text style={[compact || small ? text.smallStrong : text.strong, { color: v.fg }]}>{title}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: layout.ctaHeight,
-    borderRadius: radii.pill,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  labelBase: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 17,
-    lineHeight: 20,
-  },
-});
-
-const variantStyles: Record<Variant, ViewStyle> = {
-  primary: {
-    backgroundColor: colors.cta.DEFAULT,
-  },
-  secondary: {
-    backgroundColor: "transparent",
+    gap: space[2],
+    borderRadius: radii.control,
     borderWidth: 1,
-    borderColor: colors.divider,
+    overflow: "hidden",
   },
-  ghost: {
-    backgroundColor: "transparent",
-  },
-};
-
-const pressedStyles: Record<Variant, ViewStyle> = {
-  primary: {
-    backgroundColor: colors.cta.pressed,
-  },
-  secondary: {
-    backgroundColor: colors.neutral[200],
-  },
-  ghost: {
-    opacity: 0.7,
-  },
-};
-
-const labelStyles: Record<Variant, TextStyle> = {
-  primary: {
-    color: colors.bg,
-  },
-  secondary: {
-    color: colors.cta.DEFAULT,
-  },
-  ghost: {
-    color: colors.cta.DEFAULT,
-  },
-};
+  lip: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2 },
+  disabled: { opacity: 0.45 },
+});

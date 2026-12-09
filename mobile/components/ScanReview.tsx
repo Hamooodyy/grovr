@@ -1,16 +1,19 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
+import { Plus } from "lucide-react-native";
+import { layout, role, space, text } from "../lib/theme";
 import { findPantryMatch } from "../lib/ingredients";
 import type { PantryItemResponse, ScanArea, ScannedItem } from "../lib/api";
 import { Button } from "./Button";
-import { Tag } from "./Tag";
+import { Mark } from "./Mark";
 import { ScanItemSheet, type EditableItem } from "./ScanItemSheet";
+import { usePreview } from "../lib/dev-preview";
 
 /**
  * Review screen after a kitchen photo scan.
  * - "Take a look": the AI's guesses. Each needs Keep, Edit, or Remove (or "Keep all").
- * - "Found in your photo": items the AI is sure about, checked by default.
+ * - "Found in your photo": items the AI is sure about, checked by default. With groupByArea
+ *   (onboarding, several photos) they're listed under Fridge, Pantry and Spice rack instead.
  * Every item shows the kitchen tab it will go to; tapping it opens the edit sheet to change that.
  * Adding works even with guesses left undecided: the user is asked whether to add or skip them.
  */
@@ -26,6 +29,11 @@ interface ScanReviewProps {
   pantry: PantryItemResponse[]; // the user's kitchen, for "In kitchen" tags
   saving: boolean;
   onSubmit: (items: EditableItem[]) => void;
+  title?: string;
+  /** Above the title, scrolling with the page: a back button or step header */
+  header?: ReactNode;
+  /** List found items under each kitchen area rather than one list */
+  groupByArea?: boolean;
 }
 
 type SheetState =
@@ -44,7 +52,15 @@ function mostCommonArea(items: ScannedItem[]): ScanArea {
   return (Object.keys(counts) as ScanArea[]).reduce((a, b) => (counts[b] > counts[a] ? b : a), "pantry");
 }
 
-export function ScanReview({ scanned, pantry, saving, onSubmit }: ScanReviewProps) {
+export function ScanReview({
+  scanned,
+  pantry,
+  saving,
+  onSubmit,
+  title = "Review your scan",
+  header,
+  groupByArea = false,
+}: ScanReviewProps) {
   const [items, setItems] = useState<ReviewItem[]>(() =>
     scanned.map((s, i) => ({
       id: String(i),
@@ -56,7 +72,8 @@ export function ScanReview({ scanned, pantry, saving, onSubmit }: ScanReviewProp
       checked: s.confidence !== "guess",
     }))
   );
-  const [sheet, setSheet] = useState<SheetState>(null);
+  const preview = usePreview();
+  const [sheet, setSheet] = useState<SheetState>(preview === "item" ? { mode: "add" } : null);
   const [nextId, setNextId] = useState(scanned.length);
   const defaultArea = useMemo(() => mostCommonArea(scanned), [scanned]);
 
@@ -116,6 +133,36 @@ export function ScanReview({ scanned, pantry, saving, onSubmit }: ScanReviewProp
   const subLine = (item: ReviewItem) =>
     `${item.quantity} ${item.unit}${inKitchen(item.name) ? " · already in your kitchen" : ""}`;
 
+  const AREAS: ScanArea[] = ["fridge", "pantry", "spice"];
+  const groups: Array<{ label: string; items: ReviewItem[] }> = groupByArea
+    ? AREAS.map((a) => ({ label: AREA_LABELS[a], items: kept.filter((i) => i.category === a) })).filter((g) => g.items.length > 0)
+    : [{ label: "Found in your photo", items: kept }];
+
+  const foundRow = (item: ReviewItem) => (
+    <Pressable
+      key={item.id}
+      onPress={() => setSheet({ mode: "edit", id: item.id })}
+      accessibilityRole="button"
+      accessibilityHint="Change the item or where it goes"
+      style={({ pressed }) => [styles.foundRow, pressed && { backgroundColor: role.sand }]}
+    >
+      <Pressable
+        onPress={() => update(item.id, { checked: !item.checked })}
+        hitSlop={12}
+        accessibilityRole="checkbox"
+        accessibilityLabel={item.name}
+        accessibilityState={{ checked: item.checked }}
+      >
+        <Mark on={item.checked} />
+      </Pressable>
+      <View style={styles.itemWords}>
+        <Text style={[text.label, { color: role.ink }]}>{item.name}</Text>
+        <Text style={[text.small, { color: role.muted }]}>{subLine(item)}</Text>
+      </View>
+      {groupByArea ? null : <Text style={[text.small, { color: role.muted }]}>{AREA_LABELS[item.category]}</Text>}
+    </Pressable>
+  );
+
   const addLabel = saving
     ? "Adding..."
     : selected.length > 0
@@ -125,67 +172,72 @@ export function ScanReview({ scanned, pantry, saving, onSubmit }: ScanReviewProp
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>Review your scan</Text>
-        <Text style={styles.disclaimer}>
-          AI can make mistakes. Double-check before adding. Tap an item to change it or the tab it goes to.
+        {header}
+        <Text style={[text.title, styles.title]} accessibilityRole="header">
+          {title}
         </Text>
 
         {pending.length > 0 && (
-          <View style={styles.section}>
+          <View style={styles.firstSection}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionLabel}>Take a look ({pending.length})</Text>
-              <Pressable onPress={keepAll} hitSlop={10}>
-                <Text style={styles.link}>Keep all</Text>
-              </Pressable>
+              <Text style={[text.heading, styles.sectionTitle]}>Take a look ({pending.length})</Text>
+              <Button title="Keep all" variant="secondary" compact onPress={keepAll} />
             </View>
-            <Text style={styles.sectionHint}>We weren't sure about these.</Text>
-            {pending.map((item) => (
-              <View key={item.id} style={styles.guessCard}>
-                <View style={styles.rowTop}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemName}>{item.name}?</Text>
-                    <Text style={styles.itemSub}>{subLine(item)}</Text>
+            <Text style={[text.small, styles.hint]}>We weren't sure about these.</Text>
+            <View style={styles.list}>
+              {pending.map((item) => (
+                <View key={item.id} style={styles.guess}>
+                  <View style={styles.guessTop}>
+                    <View style={styles.itemWords}>
+                      <Text style={[text.label, { color: role.ink }]}>{item.name}?</Text>
+                      <Text style={[text.small, { color: role.muted }]}>{subLine(item)}</Text>
+                    </View>
+                    <Text style={[text.small, { color: role.muted }]}>{AREA_LABELS[item.category]}</Text>
                   </View>
-                  <Tag label={AREA_LABELS[item.category]} variant="accent2" />
+                  <View style={styles.guessActions}>
+                    <Button
+                      title="Keep"
+                      compact
+                      style={styles.guessButton}
+                      onPress={() => update(item.id, { status: "kept", checked: true })}
+                    />
+                    <Button
+                      title="Edit"
+                      variant="secondary"
+                      compact
+                      style={styles.guessButton}
+                      onPress={() => setSheet({ mode: "edit", id: item.id })}
+                    />
+                    <Button
+                      title="Remove"
+                      variant="secondary"
+                      compact
+                      style={styles.guessButton}
+                      onPress={() => remove(item.id)}
+                    />
+                  </View>
                 </View>
-                <View style={styles.guessActions}>
-                  <SmallButton label="Keep" primary onPress={() => update(item.id, { status: "kept", checked: true })} />
-                  <SmallButton label="Edit" onPress={() => setSheet({ mode: "edit", id: item.id })} />
-                  <SmallButton label="Remove" onPress={() => remove(item.id)} />
-                </View>
-              </View>
-            ))}
+              ))}
+            </View>
           </View>
         )}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Found in your photo ({kept.length})</Text>
-          {kept.map((item) => (
-            <Pressable
-              key={item.id}
-              style={[styles.itemRow, !item.checked && styles.itemRowOff]}
-              onPress={() => setSheet({ mode: "edit", id: item.id })}
-            >
-              <Pressable
-                onPress={() => update(item.id, { checked: !item.checked })}
-                hitSlop={12}
-                style={[styles.checkbox, item.checked && styles.checkboxOn]}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: item.checked }}
-              >
-                {item.checked && <Text style={styles.checkmark}>✓</Text>}
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.itemSub}>{subLine(item)}</Text>
-              </View>
-              <Tag label={AREA_LABELS[item.category]} variant="accent2" />
-            </Pressable>
-          ))}
-          <Pressable style={styles.addMissed} onPress={() => setSheet({ mode: "add" })}>
-            <Text style={styles.link}>+ Add something we missed</Text>
-          </Pressable>
-        </View>
+        {groups.map((group, i) => (
+          <View key={group.label} style={pending.length > 0 || i > 0 ? styles.section : styles.firstSection}>
+            <Text style={[text.heading, styles.groupTitle]}>
+              {group.label} ({group.items.length})
+            </Text>
+            <View style={styles.list}>{group.items.map(foundRow)}</View>
+          </View>
+        ))}
+
+        <Button
+          title="Add something we missed"
+          variant="secondary"
+          icon={<Plus size={20} strokeWidth={1.6} color={role.ink} />}
+          onPress={() => setSheet({ mode: "add" })}
+          style={styles.addMissed}
+        />
       </ScrollView>
 
       <View style={styles.footer}>
@@ -208,158 +260,37 @@ export function ScanReview({ scanned, pantry, saving, onSubmit }: ScanReviewProp
   );
 }
 
-function SmallButton({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.smallBtn,
-        primary && styles.smallBtnPrimary,
-        pressed && { opacity: 0.7 },
-      ]}
-    >
-      <Text style={[styles.smallBtnText, primary && styles.smallBtnTextPrimary]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scroll: {
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 24,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
-  },
-  disclaimer: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginTop: 4,
-  },
-  section: {
-    marginTop: 24,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  sectionLabel: {
-    ...typ.label,
-    color: colors.neutral[700],
-    marginBottom: 8,
-  },
-  sectionHint: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginBottom: 10,
-  },
-  link: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.cta.DEFAULT,
-  },
-  guessCard: {
-    backgroundColor: colors.accent[100],
-    borderWidth: 1,
-    borderColor: colors.accent[300],
-    borderRadius: radii.md,
-    padding: 14,
-    marginBottom: 8,
-  },
-  rowTop: {
+  container: { flex: 1, backgroundColor: role.page },
+  scroll: { paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
+  title: { color: role.ink, marginTop: space[8], marginBottom: space[4] },
+  firstSection: { marginTop: space[2] },
+  section: { marginTop: 36 },
+  sectionHeader: { flexDirection: "row", alignItems: "center" },
+  sectionTitle: { flex: 1, color: role.ink },
+  hint: { color: role.muted, marginBottom: 14 },
+  groupTitle: { color: role.ink, marginBottom: space[3] },
+  list: { borderTopWidth: 1, borderTopColor: role.line },
+  guess: { paddingVertical: space[4], gap: space[3], borderBottomWidth: 1, borderBottomColor: role.line },
+  guessTop: { flexDirection: "row", alignItems: "center" },
+  guessActions: { flexDirection: "row", gap: space[2] },
+  guessButton: { flex: 1, paddingHorizontal: 0 },
+  foundRow: {
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: space[3],
+    borderBottomWidth: 1,
+    borderBottomColor: role.line,
   },
-  guessActions: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 12,
-  },
-  smallBtn: {
-    flex: 1,
-    minHeight: 36,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.bg,
-  },
-  smallBtnPrimary: {
-    backgroundColor: colors.cta.DEFAULT,
-    borderColor: colors.cta.DEFAULT,
-  },
-  smallBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.text,
-  },
-  smallBtnTextPrimary: {
-    color: colors.bg,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 26,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    gap: 12,
-  },
-  itemRowOff: {
-    opacity: 0.5,
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.neutral[500],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxOn: {
-    backgroundColor: colors.cta.DEFAULT,
-    borderColor: colors.cta.DEFAULT,
-  },
-  checkmark: {
-    color: colors.bg,
-    fontFamily: fonts.bodyBold,
-    fontSize: 13,
-  },
-  itemName: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-  },
-  itemSub: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    marginTop: 1,
-  },
-  addMissed: {
-    paddingVertical: 12,
-    alignItems: "center",
-  },
+  itemWords: { flex: 1, gap: 1 },
+  addMissed: { marginTop: 28 },
   footer: {
     paddingHorizontal: layout.screenGutter,
-    paddingTop: 8,
-    paddingBottom: 34,
+    paddingTop: space[3],
+    paddingBottom: layout.footerBottom,
     borderTopWidth: 1,
-    borderTopColor: colors.divider,
-    backgroundColor: colors.bg,
+    borderTopColor: role.line,
+    backgroundColor: role.page,
   },
 });

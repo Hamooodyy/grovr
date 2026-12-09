@@ -1,16 +1,14 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { Leaf } from "lucide-react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import type { PantryItemResponse, RecipeIngredient } from "../lib/api";
 import { countKitchenMatches, expiringReason } from "../lib/ingredients";
-import { colors, fonts, type as typ } from "../lib/theme";
-import { Card } from "./Card";
-import { Tag } from "./Tag";
+import { radii, role, space, text } from "../lib/theme";
+import { Tally } from "./Tally";
 
 /**
- * The one recipe card used everywhere (Home picks, the Cook tab, the recipe chat),
- * so recipes look the same wherever they appear. Kitchen counts and the
- * "Uses your spinach · use soon" line come from the user's live kitchen.
+ * A recipe, used everywhere (Home, the Cook tab, the recipe chat), so recipes read the same wherever
+ * they appear. A row on the page: optional clay "Uses your spinach, use today", the name, the facts,
+ * then the tally and count with the action. Counts come from the user's live kitchen.
  */
 
 export interface RecipeCardRecipe {
@@ -25,90 +23,91 @@ interface RecipeCardProps {
   recipe: RecipeCardRecipe;
   pantry: PantryItemResponse[];
   onPress: () => void;
-  /** Optional control in the top-right corner (e.g. thumbs) */
+  /** Controls that need their own line under the tally (thumbs) */
   action?: ReactNode;
-  /** Optional control at the bottom right, beside the kitchen tags (e.g. "Let's cook") */
+  /** The control at the end of the tally line (Let's cook, or a chevron) */
   footer?: ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  /** The tally line is only as tall as its text (chat rows end in a chevron, not a button) */
+  dense?: boolean;
 }
 
-export function RecipeCard({ recipe, pantry, onPress, action, footer, style }: RecipeCardProps) {
-  const { inKitchen, need } = countKitchenMatches(recipe.ingredients, pantry);
+/** Between facts on one line: a middle dot with a little extra room either side */
+export const DOT = "\u00a0 · \u00a0";
+
+/** "35 min · Easy · 2 servings" */
+export function recipeFacts(recipe: RecipeCardRecipe): string {
+  return [recipe.cookTime, recipe.difficulty, `${recipe.servings} serving${recipe.servings === 1 ? "" : "s"}`].join(DOT);
+}
+
+/** "Have 7 of 9", or "Have all 8" */
+export function haveWords(have: number, total: number): string {
+  return have === total ? `Have all ${total}` : `Have ${have} of ${total}`;
+}
+
+export function RecipeCard({ recipe, pantry, onPress, action, footer, style, dense }: RecipeCardProps) {
+  const total = recipe.ingredients.length;
+  const { inKitchen } = countKitchenMatches(recipe.ingredients, pantry);
   const why = expiringReason(recipe.ingredients, pantry);
+  const all = inKitchen === total && total > 0;
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.85 }}>
-      <Card elevation="sm" style={style}>
-        {why && (
-          <View style={styles.why}>
-            <Leaf size={13} color={colors.accent2[700]} />
-            <Text style={styles.whyText}>{why}</Text>
-          </View>
-        )}
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>{recipe.title}</Text>
-            <Text style={styles.meta}>
-              {recipe.cookTime} · {recipe.difficulty} · {recipe.servings} servings
-            </Text>
-          </View>
-          {action}
+    <View style={[styles.row, style]}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${recipe.title}. ${haveWords(inKitchen, total)} ingredients.`}
+        style={({ pressed }) => pressed && { opacity: 0.7 }}
+      >
+        {why ? <Text style={[text.smallStrong, styles.why]}>{why}</Text> : null}
+        <Text style={[text.heading, { color: role.ink }]}>{recipe.title}</Text>
+        <Text style={[text.small, styles.facts]}>{recipeFacts(recipe)}</Text>
+      </Pressable>
+      <View style={[styles.tallyLine, dense && { minHeight: 24 }]}>
+        <View style={styles.count}>
+          <Tally have={inKitchen} total={total} />
+          <Text style={[text.smallStrong, { color: all ? role.sage : role.ink }]} numberOfLines={1}>
+            {haveWords(inKitchen, total)}
+          </Text>
         </View>
-        <View style={styles.bottomRow}>
-          <View style={styles.tags}>
-            {need > 0 ? (
-              <>
-                <Tag label={`${inKitchen} in your kitchen`} variant="accent2" />
-                <Tag label={`Need ${need} more`} variant="accent" />
-              </>
-            ) : (
-              // One tag when nothing's missing: the count would be redundant, and two tags crowd the button
-              <Tag label="You have everything" variant="accent2" />
-            )}
-          </View>
-          {footer}
-        </View>
-      </Card>
-    </Pressable>
+        {footer}
+      </View>
+      {action ? <View style={styles.action}>{action}</View> : null}
+    </View>
+  );
+}
+
+/** The first pick on Home: a green card with a full-width Let's cook. One per app. */
+export function TopPickCard({ recipe, pantry, onPress, footer }: Omit<RecipeCardProps, "action" | "style">) {
+  const total = recipe.ingredients.length;
+  const { inKitchen } = countKitchenMatches(recipe.ingredients, pantry);
+  const why = expiringReason(recipe.ingredients, pantry);
+  return (
+    <View style={styles.top}>
+      <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.8 }}>
+        {why ? <Text style={[text.smallStrong, { color: role.mist }]}>{why}</Text> : null}
+        <Text style={[text.title, styles.topTitle]}>{recipe.title}</Text>
+        <Text style={[text.small, styles.topFacts]}>{recipeFacts(recipe)}</Text>
+      </Pressable>
+      <View style={styles.topCount}>
+        <Tally have={inKitchen} total={total} onGreen />
+        <Text style={[text.smallStrong, { color: role.page }]}>{haveWords(inKitchen, total)}</Text>
+      </View>
+      {footer ? <View style={styles.topAction}>{footer}</View> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  why: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginBottom: 6,
-  },
-  whyText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.accent2[700],
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  title: {
-    ...typ.cardTitle,
-    color: colors.text,
-  },
-  meta: {
-    ...typ.secondary,
-    color: colors.neutral[600],
-    marginTop: 4,
-  },
-  bottomRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 10,
-    marginTop: 10,
-  },
-  tags: {
-    flex: 1,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
+  row: { paddingTop: 20, paddingBottom: 20, borderBottomWidth: 1, borderBottomColor: role.line },
+  why: { color: role.clay, marginBottom: space[1] },
+  facts: { color: role.muted, marginTop: space[1] },
+  tallyLine: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: space[3], minHeight: 44 },
+  count: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  action: { marginTop: space[3] },
+  top: { borderRadius: radii.card, backgroundColor: role.green, padding: space[6] },
+  topTitle: { color: role.page, marginTop: space[2] },
+  topFacts: { color: role.mist, marginTop: space[2] },
+  topCount: { flexDirection: "row", alignItems: "center", gap: space[3], marginTop: 20 },
+  topAction: { marginTop: 20 },
 });

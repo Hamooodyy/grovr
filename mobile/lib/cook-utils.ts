@@ -66,6 +66,15 @@ export function formatClock(totalSeconds: number): string {
  * Times mentioned in a step, for "Start timer" buttons. Ranges use the upper
  * end ("3 to 4 minutes" → 4:00) so food isn't pulled out early.
  */
+/** "12 min", "1 hr 30 min", "45 sec": for a button that starts a timer */
+export function durationWords(seconds: number): string {
+  if (seconds < 60) return `${seconds} sec`;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.round((seconds % 3600) / 60);
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} hr` : `${h} hr ${m} min`;
+}
+
 export function findStepTimers(step: string): StepTimer[] {
   const pattern = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/gi;
   const seen = new Set<number>();
@@ -78,7 +87,7 @@ export function findStepTimers(step: string): StepTimer[] {
     );
     if (seconds < 10 || seconds > 12 * 3600 || seen.has(seconds)) continue;
     seen.add(seconds);
-    timers.push({ seconds, label: formatClock(seconds) });
+    timers.push({ seconds, label: durationWords(seconds) });
   }
   return timers;
 }

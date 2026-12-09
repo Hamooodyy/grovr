@@ -1,32 +1,17 @@
-import { Image, StyleSheet, Text, View } from "react-native";
-import { colors, fonts } from "../lib/theme";
-import logo from "../assets/logo.png";
+import { StyleSheet, Text, View } from "react-native";
+import { role, space, text } from "../lib/theme";
+import { GrovrLogo } from "./GrovrLogo";
 
-/** The Grovr logo and name shown above Grovr's replies in the recipe and cooking chats. */
+/** The small mark and Grovr's name, above Grovr's replies in the recipe and cooking chats. */
 export function GrovrAvatar({ size = 24 }: { size?: number }) {
   return (
-    <View style={styles.row}>
-      <Image
-        source={logo}
-        style={{ width: size, height: size }}
-        resizeMode="contain"
-        accessibilityIgnoresInvertColors
-      />
-      <Text style={styles.name}>Grovr</Text>
+    <View style={styles.row} accessible accessibilityLabel="Grovr says">
+      <GrovrLogo size={size} />
+      <Text style={[text.smallStrong, { color: role.ink }]}>Grovr</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    marginBottom: 8,
-  },
-  name: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.neutral[700],
-  },
+  row: { flexDirection: "row", alignItems: "center", gap: space[2] },
 });

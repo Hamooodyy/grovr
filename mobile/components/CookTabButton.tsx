@@ -1,7 +1,7 @@
-import { Image, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import * as Haptics from "expo-haptics";
-import { colors, fonts } from "../lib/theme";
-import creamLogo from "../assets/logo-cream.png";
+import { fonts, role, text } from "../lib/theme";
+import { GrovrLogo } from "./GrovrLogo";
 
 /** The parts of the tab bar's button props this button uses */
 interface CookTabButtonProps {
@@ -10,18 +10,13 @@ interface CookTabButtonProps {
   "aria-selected"?: boolean;
 }
 
-/**
- * The raised green "Cook" button in the middle of the tab bar, with the Grovr logo in cream.
- * It sits above the bar so it reads as the app's main action; a darker ring
- * shows when the Cook tab is open.
- */
+/** The raised green Cook circle in the middle of the tab bar, with the cream mark. */
 export function CookTabButton(props: CookTabButtonProps) {
   const selected = props["aria-selected"] === true;
-
   return (
     <Pressable
       onPress={(e) => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         props.onPress?.(e);
       }}
       onLongPress={props.onLongPress ?? undefined}
@@ -32,57 +27,34 @@ export function CookTabButton(props: CookTabButtonProps) {
     >
       {({ pressed }) => (
         <>
-          <View style={[styles.circle, selected && styles.circleSelected, pressed && styles.circlePressed]}>
-            <Image source={creamLogo} style={styles.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <View style={[styles.circle, pressed && styles.pressed]}>
+            {!pressed && <View style={styles.lip} />}
+            <GrovrLogo size={32} color={role.page} />
           </View>
-          <Text style={[styles.label, selected && styles.labelSelected]}>Cook</Text>
+          <Text style={[text.caption, { color: selected ? role.green : role.muted }, selected && { fontFamily: fonts.semibold }]}>
+            Cook
+          </Text>
         </>
       )}
     </Pressable>
   );
 }
 
-const SIZE = 58;
+const SIZE = 56;
 
 const styles = StyleSheet.create({
-  wrapper: {
-    flex: 1,
-    alignItems: "center",
-  },
+  // Same 50-tall box as the other tabs, label at the bottom; the circle rises out of it
+  wrapper: { flex: 1, height: 55, alignItems: "center", justifyContent: "flex-end", gap: 4, transform: [{ translateY: 3 }] },
   circle: {
     width: SIZE,
     height: SIZE,
+    marginTop: -32,
     borderRadius: SIZE / 2,
-    marginTop: -26, // lifts the button above the bar
-    backgroundColor: colors.cta.DEFAULT,
+    backgroundColor: role.green,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 4,
-    borderColor: colors.surface, // matches the bar, so the circle looks cut out of it
-    shadowColor: colors.cta[900],
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    elevation: 6,
+    overflow: "hidden",
   },
-  logo: {
-    width: 40,
-    height: 40,
-  },
-  circleSelected: {
-    borderColor: colors.cta[200],
-  },
-  circlePressed: {
-    backgroundColor: colors.cta.pressed,
-  },
-  label: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 11,
-    lineHeight: 13,
-    marginTop: 2.5, // lines up with the other tab labels
-    color: colors.neutral[600],
-  },
-  labelSelected: {
-    color: colors.cta[800],
-  },
+  lip: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: role.greenPressed },
+  pressed: { backgroundColor: role.greenPressed, transform: [{ translateY: 2 }] },
 });

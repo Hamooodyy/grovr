@@ -2,7 +2,7 @@
   "expo": {
     "name": "Grovr",
     "slug": "grovr",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "scheme": "grovr",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -30,7 +30,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 160,
+          "imageWidth": 220,
           "resizeMode": "contain",
           "backgroundColor": "#f5ead8"
         }

@@ -1,20 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { Picker } from "@react-native-picker/picker";
-import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
+import { StyleSheet, Text, View } from "react-native";
+import { role, space, text } from "../lib/theme";
 import { UNITS, quantityOptions } from "../lib/pantry-options";
 import type { ScanArea } from "../lib/api";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
+import { Field } from "./Field";
+import { Sheet } from "./Sheet";
+import { WheelPicker } from "./WheelPicker";
 
 export interface EditableItem {
   name: string;
@@ -59,151 +52,55 @@ export function ScanItemSheet({ visible, title, saveLabel, initial, onSave, onCa
   }, [visible]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable style={styles.backdrop} onPress={onCancel} />
-        <View style={styles.content}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>{title}</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Item name (e.g. chicken breast)"
-            placeholderTextColor={colors.neutral[500]}
-            value={name}
-            onChangeText={setName}
-            autoFocus={!initial.name}
-          />
-          <View style={styles.areaRow}>
-            {AREAS.map((a) => (
-              <Chip
-                key={a.value}
-                label={a.label}
-                selected={category === a.value}
-                onPress={() => setCategory(a.value)}
-              />
-            ))}
-          </View>
-          <View style={styles.pickerRow}>
-            <View style={styles.pickerCol}>
-              <Text style={styles.pickerLabel}>Qty</Text>
-              <Picker
-                selectedValue={quantity}
-                onValueChange={setQuantity}
-                style={styles.picker}
-                itemStyle={styles.pickerItem}
-              >
-                {quantityOptions(initial.quantity).map((q) => (
-                  <Picker.Item key={q} label={String(q)} value={q} />
-                ))}
-              </Picker>
-            </View>
-            <View style={styles.pickerCol}>
-              <Text style={styles.pickerLabel}>Unit</Text>
-              <Picker
-                selectedValue={unit}
-                onValueChange={setUnit}
-                style={styles.picker}
-                itemStyle={styles.pickerItem}
-              >
-                {UNITS.map((u) => (
-                  <Picker.Item key={u} label={u} value={u} />
-                ))}
-              </Picker>
-            </View>
-          </View>
-          <View style={styles.actions}>
-            <Button
-              title={saveLabel}
-              onPress={() => onSave({ name: name.trim(), quantity, unit, category })}
-              disabled={!name.trim()}
+    <Sheet visible={visible} onClose={onCancel} title={title}>
+      <View style={styles.body}>
+        <Field
+          label="Item name"
+          placeholder="Chicken breast"
+          value={name}
+          onChangeText={setName}
+          autoFocus={!initial.name}
+        />
+        <View style={styles.areaRow}>
+          {AREAS.map((a) => (
+            <Chip
+              key={a.value}
+              label={a.label}
+              selected={category === a.value}
+              onPress={() => setCategory(a.value)}
+              style={styles.area}
             />
-            <Button title="Cancel" variant="secondary" onPress={onCancel} />
+          ))}
+        </View>
+        <View style={styles.pickerRow}>
+          <View style={styles.pickerCol}>
+            <Text style={[text.smallStrong, styles.pickerLabel]}>Quantity</Text>
+            <WheelPicker label="Quantity" values={quantityOptions(initial.quantity)} selected={quantity} onChange={setQuantity} />
+          </View>
+          <View style={styles.pickerCol}>
+            <Text style={[text.smallStrong, styles.pickerLabel]}>Unit</Text>
+            <WheelPicker label="Unit" values={UNITS} selected={unit} onChange={setUnit} />
           </View>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+      <View style={styles.actions}>
+        <Button
+          title={saveLabel}
+          onPress={() => onSave({ name: name.trim(), quantity, unit, category })}
+          disabled={!name.trim()}
+        />
+        <Button title="Cancel" variant="quiet" onPress={onCancel} />
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  content: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingBottom: 40,
-    paddingHorizontal: layout.screenGutter,
-  },
-  handle: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.neutral[400],
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 14,
-  },
-  title: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 12,
-  },
-  input: {
-    minHeight: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 12,
-  },
-  areaRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 4,
-  },
-  pickerRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  pickerCol: {
-    flex: 1,
-    alignItems: "center",
-  },
-  pickerLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.neutral[600],
-    marginBottom: 4,
-  },
-  picker: {
-    width: "100%",
-    height: 150,
-  },
-  pickerItem: {
-    fontFamily: fonts.body,
-    fontSize: 18,
-    color: colors.text,
-  },
-  actions: {
-    gap: 8,
-    marginTop: 8,
-  },
+  body: { gap: 20 },
+  areaRow: { flexDirection: "row", gap: space[2] },
+  area: { flex: 1, paddingHorizontal: 0 },
+  pickerRow: { flexDirection: "row", gap: space[3] },
+  pickerCol: { flex: 1, gap: space[2] },
+  pickerLabel: { color: role.ink },
+  actions: { gap: 10, marginTop: 20 },
 });

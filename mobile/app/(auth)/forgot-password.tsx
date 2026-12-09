@@ -1,26 +1,25 @@
 import { useSignIn } from "@clerk/expo";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-} from "react-native";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { StyleSheet, View } from "react-native";
+import { space } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { Field } from "../../components/Field";
+import { LogoScreen } from "../../components/LogoScreen";
+import { usePreview } from "../../lib/dev-preview";
+
+type Step = "email" | "code" | "password";
 
 export default function ForgotPasswordScreen() {
   const { signIn } = useSignIn();
   const router = useRouter();
+  const preview = usePreview();
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(preview ? "maya@example.com" : "");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [step, setStep] = useState<"email" | "code" | "password">("email");
-  const [error, setError] = useState("");
+  const [step, setStep] = useState<Step>(preview === "code" || preview === "password" ? preview : "email");
+  const [error, setError] = useState(preview === "code" ? "That code is not right. Check it and try again." : "");
   const [loading, setLoading] = useState(false);
 
   async function handleSendCode() {
@@ -64,7 +63,7 @@ export default function ForgotPasswordScreen() {
         code,
       });
       if (verifyError) {
-        setError(verifyError.message ?? "Invalid code");
+        setError(verifyError.message ?? "That code is not right. Check it and try again.");
         setLoading(false);
         return;
       }
@@ -109,136 +108,88 @@ export default function ForgotPasswordScreen() {
     }
   }
 
-  const headings = {
+  const headings: Record<Step, string> = {
     email: "Reset your password",
     code: "Check your email",
     password: "Set a new password",
   };
 
-  const subs = {
+  const sentences: Record<Step, string> = {
     email: "Enter your email and we'll send a verification code.",
     code: `We sent a code to ${email}. Enter it below.`,
     password: "Choose a new password for your account.",
   };
 
+  const err = error || undefined;
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <View style={styles.inner}>
-        <Text style={styles.heading}>{headings[step]}</Text>
-        <Text style={styles.sub}>{subs[step]}</Text>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
+    <LogoScreen title={headings[step]} sentence={sentences[step]} sentenceMaxWidth={step === "email" ? 250 : undefined}>
+      <View style={styles.form}>
         {step === "email" && (
           <>
-            <TextInput
-              style={styles.input}
-              placeholder="Email"
-              placeholderTextColor={colors.neutral[500]}
+            <Field
+              label="Email"
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
+              autoComplete="email"
               keyboardType="email-address"
+              textContentType="emailAddress"
+              error={err}
             />
             <Button
               title={loading ? "Sending..." : "Send reset code"}
               onPress={handleSendCode}
-              disabled={loading || !email.trim()}
+              disabled={loading}
             />
           </>
         )}
 
         {step === "code" && (
           <>
-            <TextInput
-              style={styles.input}
-              placeholder="Verification code"
-              placeholderTextColor={colors.neutral[500]}
+            <Field
+              label="Verification code"
               value={code}
               onChangeText={setCode}
               keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              error={err}
             />
             <Button
               title={loading ? "Verifying..." : "Verify code"}
               onPress={handleVerifyCode}
-              disabled={loading || !code.trim()}
+              disabled={loading}
             />
           </>
         )}
 
         {step === "password" && (
           <>
-            <TextInput
-              style={styles.input}
-              placeholder="New password"
-              placeholderTextColor={colors.neutral[500]}
+            <Field
+              label="New password"
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              error={err}
             />
             <Button
               title={loading ? "Resetting..." : "Reset password"}
               onPress={handleResetPassword}
-              disabled={loading || !password.trim()}
+              disabled={loading}
             />
           </>
         )}
 
-        <Button
-          title="Back to sign in"
-          variant="ghost"
-          onPress={() => router.back()}
-          style={{ marginTop: 12 }}
-        />
+        <Button title="Back to sign in" variant="secondary" onPress={() => router.back()} style={styles.back} />
       </View>
-    </KeyboardAvoidingView>
+    </LogoScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  inner: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: layout.screenGutter,
-  },
-  heading: {
-    ...typ.h2,
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  sub: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.neutral[600],
-    textAlign: "center",
-    marginBottom: 32,
-  },
-  input: {
-    minHeight: 52,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.text,
-    marginBottom: 14,
-  },
-  error: {
-    fontFamily: fonts.body,
-    color: "#b91c1c",
-    textAlign: "center",
-    marginBottom: 16,
-    fontSize: 14,
-  },
+  form: { gap: 20 },
+  back: { marginTop: -space[2] },
 });

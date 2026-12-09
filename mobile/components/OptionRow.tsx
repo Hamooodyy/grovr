@@ -1,21 +1,26 @@
-import { Pressable, Text, StyleSheet } from "react-native";
-import { colors, radii, fonts, layout } from "../lib/theme";
+import { Pressable, StyleSheet, Text } from "react-native";
+import { layout, role, space, text } from "../lib/theme";
+import { Mark } from "./Mark";
 
 interface OptionRowProps {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /** radio: one answer (circle). check: several (square) */
+  kind?: "radio" | "check";
 }
 
-export function OptionRow({ label, selected, onPress }: OptionRowProps) {
+/** A choice on a hairline row, with its Mark on the right. Wrap a list of them in <OptionList>. */
+export function OptionRow({ label, selected, onPress, kind = "radio" }: OptionRowProps) {
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.row, selected && styles.rowSelected]}
+      accessibilityRole={kind === "radio" ? "radio" : "checkbox"}
+      accessibilityState={{ checked: selected }}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: role.sand }]}
     >
-      <Text style={[styles.label, selected && styles.labelSelected]}>
-        {label}
-      </Text>
+      <Text style={[selected ? text.strong : text.body, styles.label]}>{label}</Text>
+      <Mark on={selected} kind={kind} />
     </Pressable>
   );
 }
@@ -23,29 +28,11 @@ export function OptionRow({ label, selected, onPress }: OptionRowProps) {
 const styles = StyleSheet.create({
   row: {
     minHeight: layout.optionRowHeight,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[3],
+    borderBottomWidth: 1,
+    borderBottomColor: role.line,
   },
-  rowSelected: {
-    backgroundColor: colors.cta[100],
-    borderWidth: 2,
-    borderColor: colors.cta.DEFAULT,
-    // 1px thicker border per side → 1px less padding, so selecting never changes the size
-    paddingVertical: 13,
-    paddingHorizontal: 17,
-  },
-  label: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.text,
-  },
-  labelSelected: {
-    color: colors.cta[800],
-  },
+  label: { flex: 1, color: role.ink },
 });

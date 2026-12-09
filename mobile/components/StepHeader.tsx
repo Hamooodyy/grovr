@@ -1,74 +1,37 @@
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { colors, fonts, radii, layout } from "../lib/theme";
+import { layout, role, space, text } from "../lib/theme";
+import { BackButton } from "./BackButton";
+import { Segments } from "./Segments";
 
 interface StepHeaderProps {
   step: number;
   total?: number;
+  /** Defaults to router.back() */
+  onBack?: () => void;
 }
 
-export function StepHeader({ step, total = 4 }: StepHeaderProps) {
+/** Onboarding header: back chevron, "Step 2 of 6", and a segment per step. */
+export function StepHeader({ step, total = 6, onBack }: StepHeaderProps) {
   const router = useRouter();
-  const progress = step / total;
-
   return (
     <View style={styles.wrapper}>
       <View style={styles.row}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          hitSlop={8}
-        >
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
-        <Text style={styles.stepLabel}>
-          STEP {step} OF {total}
+        <BackButton onPress={onBack ?? (() => router.back())} />
+        <Text style={[text.small, { color: role.muted }]}>
+          Step {step} of {total}
         </Text>
       </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${progress * 100}%` }]} />
-      </View>
+      <Segments done={step} total={total} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingTop: 62,
-    paddingHorizontal: layout.onboardingGutter,
-    gap: 14,
+    paddingTop: layout.screenTop - space[2],
+    paddingHorizontal: layout.screenGutter,
+    gap: space[3],
   },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  backButton: {
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  backText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.cta.DEFAULT,
-  },
-  stepLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    lineHeight: 14,
-    letterSpacing: 0.96,
-    color: colors.neutral[600],
-    textTransform: "uppercase",
-  },
-  track: {
-    height: 6,
-    backgroundColor: colors.neutral[300],
-    borderRadius: radii.pill,
-    overflow: "hidden",
-  },
-  fill: {
-    height: 6,
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-  },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 });

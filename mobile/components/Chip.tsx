@@ -1,25 +1,35 @@
-import { Pressable, Text, StyleSheet, ViewStyle } from "react-native";
-import { colors, radii, fonts, layout } from "../lib/theme";
+import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
+import { X } from "lucide-react-native";
+import { layout, radii, role, text } from "../lib/theme";
 
 interface ChipProps {
   label: string;
-  selected: boolean;
+  selected?: boolean;
   onPress: () => void;
-  style?: ViewStyle;
+  /** Sand with an X: tapping removes it */
+  removable?: boolean;
+  style?: StyleProp<ViewStyle>;
 }
 
-export function Chip({ label, selected, onPress, style }: ChipProps) {
+/** Several answers from a longer set, or a filter. 44 tall. */
+export function Chip({ label, selected = false, onPress, removable = false, style }: ChipProps) {
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.chip, selected && styles.chipSelected, style]}
+      accessibilityRole={removable ? "button" : "checkbox"}
+      accessibilityState={removable ? undefined : { checked: selected }}
+      accessibilityLabel={removable ? `Remove ${label}` : label}
+      style={({ pressed }) => [
+        styles.chip,
+        removable ? styles.removable : selected && styles.selected,
+        pressed && { transform: [{ translateY: 2 }] },
+        style,
+      ]}
     >
-      <Text
-        style={[styles.label, selected && styles.labelSelected]}
-        numberOfLines={1}
-      >
+      <Text style={[text.smallMedium, { color: selected && !removable ? role.page : role.ink }]} numberOfLines={1}>
         {label}
       </Text>
+      {removable ? <X size={18} strokeWidth={1.6} color={role.ink} /> : null}
     </Pressable>
   );
 }
@@ -27,28 +37,16 @@ export function Chip({ label, selected, onPress, style }: ChipProps) {
 const styles = StyleSheet.create({
   chip: {
     minHeight: layout.minTapTarget,
-    paddingVertical: 11,
-    paddingHorizontal: 17,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: radii.control,
     borderWidth: 1,
-    borderColor: colors.divider,
+    borderColor: role.outline,
+    backgroundColor: role.paper,
   },
-  chipSelected: {
-    backgroundColor: colors.cta[100],
-    borderWidth: 2,
-    borderColor: colors.cta.DEFAULT,
-    // 1px thicker border per side → 1px less padding, so selecting never changes the size
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  label: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.text,
-  },
-  labelSelected: {
-    color: colors.cta[800],
-  },
+  selected: { backgroundColor: role.green, borderColor: role.green },
+  removable: { backgroundColor: role.sand },
 });
