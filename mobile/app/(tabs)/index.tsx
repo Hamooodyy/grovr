@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ChevronRight } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useAuth, useUser } from "@clerk/expo";
 import {
@@ -16,9 +10,12 @@ import {
   PantryItemResponse,
   RecipeResponse,
 } from "../../lib/api";
-import { colors, fonts, type as typ, radii, shadows, layout } from "../../lib/theme";
-import { Tag } from "../../components/Tag";
-import { RecipeCard } from "../../components/RecipeCard";
+import { layout, radii, role, space, text } from "../../lib/theme";
+import { RecipeCard, TopPickCard } from "../../components/RecipeCard";
+import { GrovrLogo } from "../../components/GrovrLogo";
+import { Row } from "../../components/Row";
+import { TextLink } from "../../components/TextLink";
+import { usePreview } from "../../lib/dev-preview";
 import { AskBar } from "../../components/AskBar";
 import { LetsCookButton } from "../../components/LetsCookButton";
 import { BrandedLoader } from "../../components/BrandedLoader";
@@ -32,14 +29,9 @@ function greeting(): string {
   return "Good evening";
 }
 
+/** "Tuesday, December 8" */
 function formatDate(): string {
-  return new Date()
-    .toLocaleDateString("en-US", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    })
-    .toUpperCase();
+  return new Date().toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" });
 }
 
 function daysUntilExpiry(item: PantryItemResponse): number | null {
@@ -48,10 +40,17 @@ function daysUntilExpiry(item: PantryItemResponse): number | null {
   return Math.round(diff / (1000 * 60 * 60 * 24));
 }
 
-function expiryLabel(days: number | null): string {
-  if (days === null) return "";
-  if (days <= 0) return "today";
-  return `~${days} day${days === 1 ? "" : "s"}`;
+/** The status word on a Use soon row: "Today", "2 days" */
+function expiryWord(item: PantryItemResponse, days: number | null): string {
+  if (days === null) return item.status === "urgent" ? "Use today" : "Use soon";
+  if (days <= 0) return "Today";
+  return `${days} day${days === 1 ? "" : "s"}`;
+}
+
+/** "Cumin, soy sauce, arborio rice and bay leaves" */
+function listWords(names: string[]): string {
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "";
+  return list.charAt(0).toUpperCase() + list.slice(1);
 }
 
 export default function HomeScreen() {
@@ -67,6 +66,10 @@ export default function HomeScreen() {
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [recipesLoading, setRecipesLoading] = useState(false);
   const [toast, setToast] = useState("");
+  const preview = usePreview();
+  const previewRef = useRef(preview);
+  const scrollRef = useRef<ScrollView>(null);
+  previewRef.current = preview;
 
   // Expired items don't count — recipes ignore them
   const usableCount = pantry.filter((i) => i.status !== "expired").length;
@@ -106,8 +109,10 @@ export default function HomeScreen() {
         .catch(() => setRecipes([]))
         .finally(() => setRecipesLoading(false));
 
+      // Development previews: an empty kitchen, or a failed load
+      if (previewRef.current === "error") throw new Error("preview");
       const pantryData = await getPantryItems(token);
-      setPantry(pantryData.items);
+      setPantry(previewRef.current === "bare" ? [] : pantryData.items);
     } catch {
       setError(true);
     } finally {
@@ -117,7 +122,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (sessionId) fetchData();
-  }, [fetchData, sessionId]);
+  }, [fetchData, sessionId, preview]);
 
   async function handleBuildList() {
     try {
@@ -141,136 +146,128 @@ export default function HomeScreen() {
 
   if (error) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <Text style={{ ...typ.h3, color: colors.text, textAlign: "center", marginBottom: 8 }}>
+      <View style={[styles.container, styles.errorWrap]}>
+        <Text style={[text.title, { color: role.ink }]} accessibilityRole="header">
           Something went wrong
         </Text>
-        <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.neutral[600], textAlign: "center", marginBottom: 20 }}>
+        <Text style={[text.body, { color: role.muted }]}>
           Couldn't load your kitchen data. Check your connection and try again.
         </Text>
-        <Button title="Try again" onPress={fetchData} />
+        <Button title="Try again" onPress={fetchData} style={styles.errorButton} />
       </View>
     );
   }
 
+  const openRecipe = (recipe: RecipeResponse) =>
+    router.push({ pathname: "/recipe-detail", params: { recipe: JSON.stringify(recipe) } });
+
+  // With food in the kitchen the first pick is the green top pick; without, every pick is a row
+  const [topPick, ...otherPicks] = hasPantry ? recipes : [undefined, ...recipes];
+
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scroll}
+        onContentSizeChange={() => {
+          if (preview === "bottom") scrollRef.current?.scrollToEnd({ animated: false });
+        }}
+      >
         {/* Header */}
-        <Text style={styles.dateLabel}>{formatDate()}</Text>
-        <Text style={styles.greeting}>
-          {greeting()}
-          {firstName ? `, ${firstName}` : ""}
-        </Text>
-        <Text style={styles.lead}>
-          {hasPantry
-            ? "Here's what looks good tonight."
-            : "Add a few items to your kitchen and we'll pick better recipes. For now, these match your tastes."}
-        </Text>
+        <View>
+          <View style={styles.dateRow}>
+            <GrovrLogo size={32} />
+            <Text style={[text.small, { color: role.muted }]}>{formatDate()}</Text>
+          </View>
+          <Text style={[text.display, { color: role.ink }]} accessibilityRole="header">
+            {greeting()}
+            {firstName ? `, ${firstName}` : ""}
+          </Text>
+          {hasPantry && <Text style={[text.body, styles.lead]}>Here's what looks good tonight.</Text>}
+        </View>
 
         {/* Empty or nearly empty kitchen */}
         {isBareKitchen && (
-          <View style={styles.emptyBlock}>
-            <Text style={styles.sectionTitle}>
+          <View style={styles.bare}>
+            <Text style={[text.heading, { color: role.ink }]}>
               {hasPantry ? "Your kitchen is looking bare" : "Your kitchen is empty"}
             </Text>
-            <View style={styles.emptyActions}>
+            <View style={styles.bareActions}>
               <Button title="Add to my kitchen" onPress={() => router.push("/(tabs)/pantry")} />
-              <Button
-                title="Explore recipes"
-                variant="secondary"
-                onPress={() => router.push("/(tabs)/recipes")}
-              />
+              <Button title="Explore recipes" variant="secondary" onPress={() => router.push("/(tabs)/recipes")} />
             </View>
           </View>
         )}
 
-        {/* Use Soon */}
-        {hasPantry && useSoon.length > 0 && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Use soon</Text>
-              <Pressable onPress={() => router.push("/(tabs)/pantry")}>
-                <Text style={styles.link}>See all</Text>
-              </Pressable>
-            </View>
-            <Text style={styles.disclaimer}>
-              Estimated freshness, not a safety date.
-            </Text>
-            {useSoon.map((item) => {
-              const days = daysUntilExpiry(item);
-              return (
-                <Pressable
-                  key={item.id}
-                  style={styles.useSoonRow}
-                  onPress={() => router.push("/(tabs)/pantry")}
-                >
-                  <Text style={styles.useSoonName}>{item.name}</Text>
-                  <Tag
-                    label={expiryLabel(days)}
-                    variant={item.status === "urgent" ? "accent" : "accent"}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
-        {/* Tonight's Picks */}
+        {/* Tonight's picks */}
         {(recipesLoading || recipes.length > 0) && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              {hasPantry ? "Tonight's picks" : "Based on your tastes"}
-            </Text>
-            <Text style={styles.sectionNote}>
-              {hasPantry
-                ? "Based on what's in your kitchen."
-                : "Add items to your kitchen for better picks."}
-            </Text>
+          <View style={styles.picks}>
+            {!hasPantry && <Text style={[text.heading, { color: role.ink }]}>Based on your tastes</Text>}
             {recipesLoading && (
               <View style={styles.picksLoading}>
-                <ActivityIndicator color={colors.cta.DEFAULT} />
-                <Text style={styles.picksLoadingText}>Finding tonight's picks...</Text>
+                <ActivityIndicator color={role.green} />
+                <Text style={[text.small, { color: role.muted }]}>Finding tonight's picks...</Text>
               </View>
             )}
-            {recipes.map((recipe) => (
-              <RecipeCard
-                key={recipe.title}
-                recipe={recipe}
+            {topPick && (
+              <TopPickCard
+                recipe={topPick}
                 pantry={pantry}
-                style={styles.recipeCard}
-                footer={<LetsCookButton recipe={recipe} />}
-                onPress={() =>
-                  router.push({
-                    pathname: "/recipe-detail",
-                    params: { recipe: JSON.stringify(recipe) },
-                  })
-                }
+                onPress={() => openRecipe(topPick)}
+                footer={<LetsCookButton recipe={topPick} onGreen />}
               />
-            ))}
+            )}
+            {otherPicks.map((recipe) =>
+              recipe ? (
+                <RecipeCard
+                  key={recipe.title}
+                  recipe={recipe}
+                  pantry={pantry}
+                  onPress={() => openRecipe(recipe)}
+                  footer={<LetsCookButton recipe={recipe} />}
+                />
+              ) : null
+            )}
           </View>
         )}
 
         {/* Recipe chat entry: always visible, even while picks load */}
-        <AskBar style={styles.askBar} />
+        <AskBar />
 
-        {/* Running Low */}
-        {hasPantry && runningLow.length > 0 && (
-          <View style={styles.runningLowBlock}>
-            <Text style={styles.sectionTitle}>Running low</Text>
-            <Text style={styles.sectionNote}>
-              Stuff you probably need to restock.
-            </Text>
-            <View style={styles.runningLowChips}>
-              {runningLow.map((item) => (
-                <Tag key={item.id} label={item.name} variant="neutral" />
+        {/* Use soon */}
+        {hasPantry && useSoon.length > 0 && (
+          <View>
+            <View style={styles.sectionHeader}>
+              <Text style={[text.heading, styles.flex]}>Use soon</Text>
+              <TextLink title="See all" onPress={() => router.push("/(tabs)/pantry")} />
+            </View>
+            <View style={styles.list}>
+              {useSoon.map((item) => (
+                <Row
+                  key={item.id}
+                  label={item.name.charAt(0).toUpperCase() + item.name.slice(1)}
+                  onPress={() => router.push("/(tabs)/pantry")}
+                  trail={
+                    <View style={styles.trail}>
+                      <Text style={[text.smallStrong, { color: role.clay }]}>{expiryWord(item, daysUntilExpiry(item))}</Text>
+                      <ChevronRight size={18} strokeWidth={1.6} color={role.muted} />
+                    </View>
+                  }
+                />
               ))}
             </View>
-            <Button
-              title="Build shopping list"
-              onPress={handleBuildList}
-              style={{ marginTop: 14 }}
-            />
+            <Text style={[text.small, styles.disclaimer]}>Estimated freshness, not a safety date.</Text>
+          </View>
+        )}
+
+        {/* Running low */}
+        {hasPantry && runningLow.length > 0 && (
+          <View>
+            <Text style={[text.heading, { color: role.ink }]}>Running low</Text>
+            <Text style={[text.small, styles.runningLow]}>
+              {listWords(runningLow.map((i) => i.name))} probably need restocking.
+            </Text>
+            <Button title="Build shopping list" variant="secondary" onPress={handleBuildList} style={styles.buildList} />
           </View>
         )}
       </ScrollView>
@@ -281,123 +278,21 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  askBar: {
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  center: {
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  scroll: {
-    paddingTop: 66,
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 24,
-  },
-  dateLabel: {
-    ...typ.label,
-    color: colors.neutral[600],
-    marginBottom: 4,
-  },
-  greeting: {
-    ...typ.h2,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  lead: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    lineHeight: 23,
-    color: colors.neutral[700],
-    marginBottom: 24,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-  sectionTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 4,
-  },
-  picksLoading: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 18,
-  },
-  picksLoadingText: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.neutral[600],
-  },
-  sectionNote: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginBottom: 12,
-  },
-  link: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.cta.DEFAULT,
-  },
-  disclaimer: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    marginBottom: 10,
-  },
-  useSoonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  useSoonName: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-    flex: 1,
-  },
-  recipeCard: {
-    marginBottom: 10,
-  },
-  emptyBlock: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
-    marginBottom: 24,
-  },
-  emptyActions: {
-    gap: 10,
-    marginTop: 14,
-  },
-  runningLowBlock: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
-    marginBottom: 16,
-  },
-  runningLowChips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
-  },
+  container: { flex: 1, backgroundColor: role.page },
+  scroll: { paddingTop: 60, paddingHorizontal: layout.screenGutter, paddingBottom: space[12], gap: 28 },
+  flex: { flex: 1, color: role.ink },
+  dateRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space[3] },
+  lead: { color: role.muted, marginTop: space[2] },
+  bare: { borderRadius: radii.card, backgroundColor: role.sand, padding: 20, gap: space[4] },
+  bareActions: { gap: 10 },
+  picks: { gap: space[1] },
+  picksLoading: { flexDirection: "row", alignItems: "center", gap: space[3], paddingVertical: space[4] },
+  sectionHeader: { flexDirection: "row", alignItems: "center" },
+  list: { borderTopWidth: 1, borderTopColor: role.line },
+  trail: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  disclaimer: { color: role.muted, marginTop: space[3] },
+  runningLow: { color: role.muted, marginTop: space[1] },
+  buildList: { marginTop: space[3] },
+  errorWrap: { justifyContent: "center", paddingHorizontal: layout.screenGutter, paddingTop: layout.screenTop, paddingBottom: space[12], gap: space[2] },
+  errorButton: { marginTop: space[4] },
 });

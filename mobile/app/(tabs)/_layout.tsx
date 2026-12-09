@@ -1,62 +1,48 @@
 import { Tabs } from "expo-router";
-import { View, StyleSheet } from "react-native";
-import { Home, ShoppingCart, Leaf, User } from "lucide-react-native";
+import { Text, View } from "react-native";
+import { House, Refrigerator, ShoppingBasket, User, type LucideIcon } from "lucide-react-native";
 import { CookTabButton } from "../../components/CookTabButton";
 import { ContinueCookingBar } from "../../components/ContinueCookingBar";
-import { colors, fonts, layout } from "../../lib/theme";
+import { fonts, icons, layout, role, text } from "../../lib/theme";
 
-const ICON_SIZE = 23;
-const STROKE = 2.75;
-const ACTIVE = colors.cta[800];
-const INACTIVE = colors.neutral[600];
+const ICON = 24;
+
+function tabIcon(Icon: LucideIcon) {
+  return ({ focused }: { focused: boolean }) => (
+    <Icon size={ICON} strokeWidth={focused ? icons.strokeActive : icons.stroke} color={focused ? role.green : role.muted} />
+  );
+}
+
+function tabLabel(label: string) {
+  return ({ focused }: { focused: boolean }) => (
+    <Text style={[text.caption, { color: focused ? role.green : role.muted }, focused && { fontFamily: fonts.semibold }]}>
+      {label}
+    </Text>
+  );
+}
 
 export default function TabLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Tabs
         screenOptions={{
-          tabBarActiveTintColor: ACTIVE,
-          tabBarInactiveTintColor: INACTIVE,
-          tabBarLabelStyle: {
-            fontFamily: fonts.bodySemiBold,
-            fontSize: 11,
-            lineHeight: 13,
-          },
-          tabBarStyle: {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.divider,
-            borderTopWidth: 1,
-            paddingTop: 10,
-            paddingBottom: 30,
-            height: layout.tabBarHeight,
-          },
-          tabBarItemStyle: {
-            flex: 1,
-          },
           headerShown: false,
+          tabBarStyle: {
+            backgroundColor: role.page,
+            borderTopColor: role.line,
+            borderTopWidth: 1,
+            height: layout.tabBarHeight,
+            paddingTop: 6,
+            paddingHorizontal: 8,
+          },
+          tabBarItemStyle: { flex: 1, gap: 4 },
+          sceneStyle: { backgroundColor: role.page },
         }}
       >
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: "Home",
-            tabBarIcon: ({ focused }) => (
-              <View style={focused ? styles.activePill : undefined}>
-                <Home size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
-              </View>
-            ),
-          }}
-        />
+        <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: tabIcon(House), tabBarLabel: tabLabel("Home") }} />
         <Tabs.Screen
           name="pantry"
-          options={{
-            title: "My kitchen",
-            tabBarIcon: ({ focused }) => (
-              <View style={focused ? styles.activePill : undefined}>
-                <Leaf size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
-              </View>
-            ),
-          }}
+          options={{ title: "My kitchen", tabBarIcon: tabIcon(Refrigerator), tabBarLabel: tabLabel("My kitchen") }}
         />
         <Tabs.Screen
           name="recipes"
@@ -67,40 +53,12 @@ export default function TabLayout() {
         />
         <Tabs.Screen
           name="shop"
-          options={{
-            title: "My list",
-            tabBarIcon: ({ focused }) => (
-              <View style={focused ? styles.activePill : undefined}>
-                <ShoppingCart size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
-              </View>
-            ),
-          }}
+          options={{ title: "My list", tabBarIcon: tabIcon(ShoppingBasket), tabBarLabel: tabLabel("My list") }}
         />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: "Profile",
-            tabBarIcon: ({ focused }) => (
-              <View style={focused ? styles.activePill : undefined}>
-                <User size={ICON_SIZE} strokeWidth={STROKE} color={focused ? ACTIVE : INACTIVE} />
-              </View>
-            ),
-          }}
-        />
+        <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: tabIcon(User), tabBarLabel: tabLabel("Profile") }} />
       </Tabs>
       {/* Shown above the tab bar while a recipe is mid-cook */}
       <ContinueCookingBar />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  activePill: {
-    backgroundColor: colors.cta[200],
-    borderRadius: 20,
-    width: 44,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

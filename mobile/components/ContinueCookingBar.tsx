@@ -1,9 +1,9 @@
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ChefHat, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import { endCook, useCookSession } from "../lib/cook-session";
 import { formatClock } from "../lib/cook-utils";
-import { colors, fonts, layout, radii, shadows } from "../lib/theme";
+import { layout, radii, role, shadows, space, text } from "../lib/theme";
 import { useNow } from "./cook/TimerStrip";
 
 /**
@@ -35,58 +35,41 @@ export function ContinueCookingBar() {
 
   return (
     <View pointerEvents="box-none" style={styles.wrapper}>
-      <Pressable
-        onPress={() => router.push("/cook-mode")}
-        style={({ pressed }) => [styles.bar, pressed && { opacity: 0.9 }]}
-        accessibilityLabel={`Continue cooking ${session.original.title}`}
-      >
-        <View style={styles.icon}>
-          <ChefHat size={18} color={colors.bg} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={1}>
-            Continue cooking: {session.original.title}
+      <View style={styles.bar}>
+        <Pressable
+          onPress={() => router.push("/cook-mode")}
+          style={styles.main}
+          accessibilityRole="button"
+          accessibilityLabel={`Continue cooking ${session.original.title}`}
+        >
+          <Text style={[text.strong, { color: role.page }]} numberOfLines={1}>
+            {session.original.title}
           </Text>
-          <Text style={[styles.sub, finished && styles.subAlert]} numberOfLines={1}>
-            {finished ? "Time's up!" : next ? `${where} · ⏱ ${formatClock((next.endsAt - now) / 1000)}` : where}
+          <Text style={[finished ? text.smallStrong : text.small, { color: finished ? role.page : role.mist }]} numberOfLines={1}>
+            {finished ? "Time's up" : next ? `${where} · ${formatClock((next.endsAt - now) / 1000)} left` : where}
           </Text>
-        </View>
-        <Pressable onPress={stop} hitSlop={10} accessibilityLabel="Stop cooking">
-          <X size={18} color={colors.neutral[600]} />
         </Pressable>
-      </Pressable>
+        <Pressable onPress={stop} style={styles.close} accessibilityRole="button" accessibilityLabel="Stop cooking">
+          <X size={22} strokeWidth={1.6} color={role.page} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position: "absolute",
-    left: layout.screenGutter,
-    right: layout.screenGutter,
-    bottom: layout.tabBarHeight + 10,
-  },
+  wrapper: { position: "absolute", left: 16, right: 16, bottom: layout.tabBarHeight + 28 },
   bar: {
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    backgroundColor: colors.bg,
-    ...shadows.md,
+    gap: space[3],
+    paddingLeft: space[4],
+    paddingRight: space[1],
+    borderRadius: radii.card,
+    backgroundColor: role.night,
+    ...shadows.float,
   },
-  icon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.cta.DEFAULT,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.text },
-  sub: { fontFamily: fonts.body, fontSize: 12, color: colors.neutral[600], marginTop: 1 },
-  subAlert: { color: colors.accent[700], fontFamily: fonts.bodySemiBold },
+  main: { flex: 1, minWidth: 0, paddingVertical: space[2] },
+  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

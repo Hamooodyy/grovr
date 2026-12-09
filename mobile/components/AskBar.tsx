@@ -1,41 +1,40 @@
-import { Pressable, StyleSheet, Text, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronRight, Sparkles } from "lucide-react-native";
-import { colors, fonts, radii } from "../lib/theme";
+import { ArrowRight, MessageCircle } from "lucide-react-native";
+import { radii, role, space, text } from "../lib/theme";
 
-/** "Ask Grovr..." bar that opens the recipe chat. Used on Home and the Cook tab. */
-export function AskBar({ style }: { style?: ViewStyle }) {
+/** "Ask for something else" box that opens the recipe chat. Used on Home and the Cook tab. */
+export function AskBar({ style, label = "Ask for something else" }: { style?: StyleProp<ViewStyle>; label?: string }) {
   const router = useRouter();
   return (
     <Pressable
       onPress={() => router.push("/recipe-chat")}
-      style={({ pressed }) => [styles.bar, style, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [styles.bar, pressed && { backgroundColor: role.sand }, style]}
       accessibilityRole="button"
-      accessibilityLabel="Ask Grovr"
+      accessibilityLabel="Ask Grovr for a recipe"
     >
-      <Sparkles size={18} color={colors.cta.DEFAULT} />
-      <Text style={styles.text}>Ask Grovr...</Text>
-      <ChevronRight size={18} color={colors.neutral[500]} />
+      <MessageCircle size={22} strokeWidth={1.6} color={role.green} />
+      <Text style={[text.body, styles.text]}>{label}</Text>
+      <View style={styles.send}>
+        <ArrowRight size={20} strokeWidth={1.6} color={role.page} />
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
+    height: 60,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    minHeight: 52,
-    paddingHorizontal: 18,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    backgroundColor: colors.surface,
+    gap: space[3],
+    paddingLeft: space[4],
+    paddingRight: space[2],
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: role.outline,
+    backgroundColor: role.paper,
   },
-  text: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.neutral[600],
-  },
+  text: { flex: 1, color: role.muted },
+  send: { width: 44, height: 44, borderRadius: radii.control, backgroundColor: role.green, alignItems: "center", justifyContent: "center" },
 });

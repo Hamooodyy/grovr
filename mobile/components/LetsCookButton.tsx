@@ -1,40 +1,33 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
 import type { RecipeResponse } from "../lib/api";
 import { requestCook } from "../lib/cook-session";
-import { colors, fonts, radii } from "../lib/theme";
+import { Button } from "./Button";
 
 /**
- * "Let's cook" on a recipe card (Home picks, For you, Cookbook): opens Cook mode.
+ * "Let's cook" on a recipe (Home picks, For you, Cookbook): opens Cook mode.
  * Pass savedId for cookbook recipes so finishing marks that copy as cooked.
+ * Compact green in a recipe row; full-size cream on the green top pick.
  */
-export function LetsCookButton({ recipe, savedId }: { recipe: RecipeResponse; savedId?: number }) {
+export function LetsCookButton({
+  recipe,
+  savedId,
+  onGreen = false,
+  style,
+}: {
+  recipe: RecipeResponse;
+  savedId?: number;
+  onGreen?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const router = useRouter();
   return (
-    <Pressable
-      style={({ pressed }) => [styles.button, pressed && { opacity: 0.8 }]}
-      onPress={(e) => {
-        e.stopPropagation(); // don't also open the recipe
-        requestCook(recipe, savedId, () => router.push("/cook-mode"));
-      }}
-      hitSlop={6}
-      accessibilityLabel={`Let's cook ${recipe.title}`}
-    >
-      <Text style={styles.text}>Let's cook</Text>
-    </Pressable>
+    <Button
+      title="Let's cook"
+      variant={onGreen ? "cream" : "primary"}
+      compact={!onGreen}
+      style={style}
+      onPress={() => requestCook(recipe, savedId, () => router.push("/cook-mode"))}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-  },
-  text: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.bg,
-  },
-});
