@@ -15,6 +15,12 @@ export const GEO_PREFIX = "geo:";
 export const SCAN_PREFIX = "scan:";
 export const CHAT_PREFIX = "chat:";
 export const COOK_PREFIX = "cook:";
+export const SUGGEST_PREFIX = "suggest:";
+export const DETAILS_PREFIX = "details:";
+/** Per-minute request counters (per user and per IP) */
+export const BURST_PREFIX = "burst:";
+/** The latest local date each user has sent, so it can't be moved backward */
+export const DAY_PREFIX = "day:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {

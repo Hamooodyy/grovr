@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { analyzeKitchenPhoto, type ScanImageType } from "@/lib/kitchen-scan";
-import { getQuota, release, reserve, resolveLocalDate } from "@/lib/daily-limit";
+import { getQuota, release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
 
 // Vision analysis can take 10-30s, so allow up to 60s on Vercel
 export const maxDuration = 60;
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const { userId } = user;
 
   const localDate = new URL(request.url).searchParams.get("localDate");
-  return NextResponse.json(await getQuota("scan", userId, resolveLocalDate(localDate)));
+  return NextResponse.json(await getQuota("scan", userId, await resolveUserDate(userId, localDate)));
 }
 
 /**
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
  * Body: { image: string (base64), imageType?: "image/jpeg" | "image/png" | "image/webp",
  *         localDate?: "YYYY-MM-DD" }
  * Returns: { items: ScannedItem[], remaining: number | null }
- * Errors: 429 { code: "limit_reached" }, 422 { code: "no_items" }, 502 { code: "scan_failed" }
+ * Errors: 429 { code: "limit_reached" | "too_fast" }, 422 { code: "no_items" }, 502 { code: "scan_failed" }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -64,14 +64,10 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const date = resolveLocalDate(body.localDate);
-  const reservation = await reserve("scan", userId, date);
-  if (reservation === "limit_reached") {
-    return NextResponse.json(
-      { error: "You've used all of today's photo scans. You can scan again tomorrow.", code: "limit_reached" },
-      { status: 429 }
-    );
-  }
+  const date = await resolveUserDate(userId, body.localDate);
+  const reservation = await reserve("scan", userId, date, clientIp(request));
+  const refused = limitResponse("scan", reservation);
+  if (refused) return refused;
 
   try {
     const items = await analyzeKitchenPhoto({ imageBase64, imageType });

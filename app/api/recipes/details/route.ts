@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
+import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
 
 /**
  * Step-by-step instructions for a recipe from the recipe chat.
@@ -23,17 +24,22 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice
 
 /**
  * POST /api/recipes/details
- * Body: { recipe: { title, description?, cookTime?, servings?, ingredients: [{ name, quantity, unit }] } }
+ * Body: { recipe: { title, description?, cookTime?, servings?, ingredients: [{ name, quantity, unit }] },
+ *         localDate?: "YYYY-MM-DD" }
  * Returns: { instructions: string[] }
+ * Errors: 429 { code: "limit_reached" | "too_fast" }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
   if ("response" in user) return user.response;
+  const { userId } = user;
 
   let recipe: Record<string, unknown>;
+  let localDate: unknown;
   try {
     const body = await request.json();
     recipe = body.recipe ?? {};
+    localDate = body.localDate;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
@@ -67,6 +73,11 @@ RULES:
 - Fit the stated cook time.
 - Plain text, no numbering (the app numbers the steps).`;
 
+  const date = await resolveUserDate(userId, localDate);
+  const reservation = await reserve("details", userId, date, clientIp(request));
+  const refused = limitResponse("details", reservation);
+  if (refused) return refused;
+
   try {
     const completion = await getOpenAI().chat.completions.create({
       model: RECIPE_MODEL,
@@ -87,6 +98,7 @@ RULES:
     if (instructions.length === 0) throw new Error("No instructions returned");
     return NextResponse.json({ instructions });
   } catch (err) {
+    await release("details", userId, date, reservation);
     console.error("Recipe details error:", err);
     return NextResponse.json({ error: "Couldn't load the steps. Please try again." }, { status: 502 });
   }
