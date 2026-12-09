@@ -181,7 +181,7 @@ export async function scanKitchenPhoto(
 
 export async function addPantryItemsBulk(
   token: string,
-  items: Array<{ name: string; quantity: number; unit: string; category: ScanArea }>
+  items: Array<{ name: string; quantity: number; unit: string; category?: ScanArea }> // no category: inferred from the name
 ): Promise<{ items: PantryItemResponse[]; added: number; merged: number }> {
   return apiFetch("/api/pantry/bulk", token, {
     method: "POST",
@@ -313,7 +313,7 @@ export async function deleteSavedRecipe(
 export interface FeedbackItem {
   id: number;
   recipeTitle: string;
-  feedback: "like" | "dislike";
+  feedback: "like" | "dislike" | "neutral"; // neutral = cooked, rating skipped
   reason: string | null;
 }
 
@@ -323,15 +323,42 @@ export async function getRecipeFeedback(
   return apiFetch("/api/recipes/feedback", token);
 }
 
+/**
+ * mode "toggle" (thumbs): sending the same feedback again removes it.
+ * mode "set" (after cooking): always saves it. "neutral" never overwrites an existing like/dislike.
+ */
 export async function submitRecipeFeedback(
   token: string,
   recipeTitle: string,
-  feedback: "like" | "dislike",
-  reason?: string
-): Promise<{ created?: boolean; updated?: boolean; removed?: boolean; feedback?: string }> {
+  feedback: "like" | "dislike" | "neutral",
+  reason?: string,
+  mode: "toggle" | "set" = "toggle"
+): Promise<{ created?: boolean; updated?: boolean; removed?: boolean; unchanged?: boolean; feedback?: string }> {
   return apiFetch("/api/recipes/feedback", token, {
     method: "POST",
-    body: JSON.stringify({ recipeTitle, feedback, reason }),
+    body: JSON.stringify({ recipeTitle, feedback, reason, mode }),
+  });
+}
+
+// ── Cook mode chat ──
+
+export interface CookSwap {
+  from: string; // recipe ingredient being replaced
+  replacements: Array<{ name: string; quantity: string; unit: string }>;
+}
+
+/** One question during Cook mode. Throws ApiError with code "limit_reached" or "chat_failed". */
+export async function askCookChat(
+  token: string,
+  data: {
+    recipe: { title: string; servings: number; ingredients: RecipeIngredient[]; instructions: string[] };
+    stepIndex: number;
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+  }
+): Promise<{ reply: string; swap: CookSwap | null }> {
+  return apiFetch("/api/recipes/cook-chat", token, {
+    method: "POST",
+    body: JSON.stringify({ ...data, localDate: localDateString() }),
   });
 }
 

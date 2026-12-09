@@ -16,6 +16,7 @@ const CTX: RecipeContext = {
   restrictions: ["no pork"],
   likedRecipes: ["Lemon Garlic Chicken"],
   dislikedRecipes: ["Beef Stroganoff — reason: too heavy"],
+  neutralRecipes: [],
   pantryList: [
     "- chicken breast (2 lbs)",
     "- spinach (1 bunch) [use soon]",

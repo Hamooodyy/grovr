@@ -284,10 +284,9 @@ export default function PantryScreen() {
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>My kitchen</Text>
             <Text style={styles.lead}>
               {totalItems > 0
-                ? `${totalItems} item${totalItems === 1 ? "" : "s"} · freshness is an estimate`
+                ? `${totalItems} item${totalItems === 1 ? "" : "s"}`
                 : "Add a few items to get started."}
             </Text>
           </View>
@@ -524,12 +523,8 @@ const styles = StyleSheet.create({
   headerTop: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
+    alignItems: "center",
     marginBottom: 14,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
   },
   lead: {
     fontFamily: fonts.body,

@@ -18,11 +18,12 @@ import {
 } from "../../lib/api";
 import { colors, fonts, type as typ, radii, shadows, layout } from "../../lib/theme";
 import { Tag } from "../../components/Tag";
-import { Card } from "../../components/Card";
+import { RecipeCard } from "../../components/RecipeCard";
+import { AskBar } from "../../components/AskBar";
+import { LetsCookButton } from "../../components/LetsCookButton";
+import { BrandedLoader } from "../../components/BrandedLoader";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
-import { countKitchenMatches } from "../../lib/ingredients";
-import { ChevronRight, Sparkles } from "lucide-react-native";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -136,13 +137,7 @@ export default function HomeScreen() {
 
   const firstName = user?.firstName ?? "";
 
-  if (loading) {
-    return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={colors.cta.DEFAULT} />
-      </View>
-    );
-  }
+  if (loading) return <BrandedLoader />;
 
   if (error) {
     return (
@@ -238,52 +233,26 @@ export default function HomeScreen() {
                 <Text style={styles.picksLoadingText}>Finding tonight's picks...</Text>
               </View>
             )}
-            {recipes.map((recipe) => {
-              // Counts from the live kitchen (same rules as Recipes and recipe detail)
-              const { inKitchen, need: needMore } = countKitchenMatches(recipe.ingredients, pantry);
-              return (
-                <Pressable
-                  key={recipe.title}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/recipe-detail",
-                      params: { recipe: JSON.stringify(recipe) },
-                    })
-                  }
-                >
-                  <Card elevation="sm" style={styles.recipeCard}>
-                    <Text style={styles.recipeTitle}>{recipe.title}</Text>
-                    <Text style={styles.recipeMeta}>
-                      {recipe.cookTime} · {recipe.difficulty} · {recipe.servings} servings
-                    </Text>
-                    <View style={styles.recipeTags}>
-                      <Tag
-                        label={`${inKitchen} in your kitchen`}
-                        variant="accent2"
-                      />
-                      <Tag
-                        label={needMore > 0 ? `Need ${needMore} more` : "You have everything"}
-                        variant={needMore > 0 ? "accent" : "accent2"}
-                      />
-                    </View>
-                  </Card>
-                </Pressable>
-              );
-            })}
+            {recipes.map((recipe) => (
+              <RecipeCard
+                key={recipe.title}
+                recipe={recipe}
+                pantry={pantry}
+                style={styles.recipeCard}
+                footer={<LetsCookButton recipe={recipe} />}
+                onPress={() =>
+                  router.push({
+                    pathname: "/recipe-detail",
+                    params: { recipe: JSON.stringify(recipe) },
+                  })
+                }
+              />
+            ))}
           </View>
         )}
 
         {/* Recipe chat entry: always visible, even while picks load */}
-        <Pressable
-          onPress={() => router.push("/recipe-chat")}
-          style={({ pressed }) => [styles.askBar, pressed && { opacity: 0.8 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Ask for a recipe"
-        >
-          <Sparkles size={18} color={colors.cta.DEFAULT} />
-          <Text style={styles.askText}>Ask for a recipe...</Text>
-          <ChevronRight size={18} color={colors.neutral[500]} />
-        </Pressable>
+        <AskBar style={styles.askBar} />
 
         {/* Running Low */}
         {hasPantry && runningLow.length > 0 && (
@@ -313,23 +282,8 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   askBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minHeight: 52,
-    paddingHorizontal: 18,
     marginTop: 4,
     marginBottom: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    backgroundColor: colors.surface,
-  },
-  askText: {
-    flex: 1,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.neutral[600],
   },
   container: {
     flex: 1,
@@ -422,25 +376,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   recipeCard: {
-    padding: 16,
-    paddingHorizontal: 18,
     marginBottom: 10,
-    gap: 6,
-  },
-  recipeTitle: {
-    ...typ.cardTitleMd,
-    color: colors.text,
-  },
-  recipeMeta: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 14,
-    color: "rgba(32, 30, 29, 0.5)",
-  },
-  recipeTags: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
   },
   emptyBlock: {
     backgroundColor: colors.surface,

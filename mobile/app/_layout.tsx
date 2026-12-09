@@ -2,7 +2,8 @@ import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { createContext, useContext, useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import * as SplashScreen from "expo-splash-screen";
 import { useFonts, Caprasimo_400Regular } from "@expo-google-fonts/caprasimo";
 import {
   Figtree_400Regular,
@@ -12,6 +13,10 @@ import {
 import { getOnboarding } from "../lib/api";
 import { colors, type as typ } from "../lib/theme";
 import { Button } from "../components/Button";
+import { BrandedLoader } from "../components/BrandedLoader";
+
+// Keep the native launch screen (the logo) up until the app can draw its own copy of it
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
@@ -121,6 +126,11 @@ function AuthGate() {
           name="recipe-chat"
           options={{ presentation: "card" }}
         />
+        {/* No swipe-back: a stray swipe mid-recipe shouldn't leave Cook mode */}
+        <Stack.Screen
+          name="cook-mode"
+          options={{ presentation: "card", gestureEnabled: false }}
+        />
         <Stack.Screen
           name="kitchen-scan"
           options={{ presentation: "card", gestureEnabled: false }}
@@ -138,13 +148,12 @@ export default function RootLayout() {
     Figtree_700Bold,
   });
 
-  if (!fontsLoaded) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.bg }}>
-        <ActivityIndicator size="large" color={colors.cta.DEFAULT} />
-      </View>
-    );
-  }
+  useEffect(() => {
+    // The branded loader matches the launch screen exactly, so this handoff is invisible
+    if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) return <BrandedLoader />;
 
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>

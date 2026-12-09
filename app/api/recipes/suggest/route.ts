@@ -61,6 +61,7 @@ export async function POST(request: Request) {
     restrictions,
     likedRecipes,
     dislikedRecipes,
+    neutralRecipes,
     pantryList,
     servings,
     cookTimes,
@@ -83,6 +84,7 @@ ${dislikes.length > 0 ? `- Ingredients/foods they HATE (never include these): ${
 ${restrictions.length > 0 ? `- Dietary restrictions: ${restrictions.join(", ")}` : ""}
 ${likedRecipes.length > 0 ? `\nPAST RECIPES THEY LIKED (suggest similar styles):\n${likedRecipes.map((r) => `- ${r}`).join("\n")}` : ""}
 ${dislikedRecipes.length > 0 ? `\nPAST RECIPES THEY DISLIKED (avoid similar styles; when a reason is given, avoid that specific issue, not the whole cuisine or dish type):\n${dislikedRecipes.map((r) => `- ${r}`).join("\n")}` : ""}
+${neutralRecipes.length > 0 ? `\nRECIPES THEY COOKED WITHOUT A STRONG OPINION (neutral: don't lean toward or away from these styles because of them):\n${neutralRecipes.map((r) => `- ${r}`).join("\n")}` : ""}
 
 RULES:
 - Suggest recipes that match their favorite cuisines and cooking style

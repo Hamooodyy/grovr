@@ -17,7 +17,7 @@ import { colors, fonts } from "../../lib/theme";
  * beat a status line that walks through what it's doing, so the wait feels like work.
  */
 
-const STATUS_LINES = ["Checking your kitchen...", "Picking recipes...", "Almost there..."];
+const DEFAULT_STATUS_LINES = ["Checking your kitchen...", "Picking recipes...", "Almost there..."];
 const FIRST_STATUS_MS = 1500;
 const NEXT_STATUS_MS = 2200;
 
@@ -45,16 +45,17 @@ function Dot({ delay }: { delay: number }) {
   return <Animated.View style={[styles.dot, style]} />;
 }
 
-export function TypingIndicator() {
+/** `lines` replaces the default status lines (e.g. Cook mode doesn't pick recipes). */
+export function TypingIndicator({ lines = DEFAULT_STATUS_LINES }: { lines?: string[] }) {
   const [line, setLine] = useState(-1); // -1 = dots only
 
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
-    STATUS_LINES.forEach((_, i) => {
+    lines.forEach((_, i) => {
       timers.push(setTimeout(() => setLine(i), FIRST_STATUS_MS + i * NEXT_STATUS_MS));
     });
     return () => timers.forEach(clearTimeout);
-  }, []);
+  }, [lines]);
 
   return (
     <View style={styles.container}>
@@ -65,7 +66,7 @@ export function TypingIndicator() {
       </View>
       {line >= 0 && (
         <Animated.Text key={line} entering={FadeIn.duration(250)} style={styles.status}>
-          {STATUS_LINES[line]}
+          {lines[line]}
         </Animated.Text>
       )}
     </View>

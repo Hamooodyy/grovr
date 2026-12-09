@@ -46,7 +46,11 @@ export async function GET() {
 /**
  * POST /api/recipes/feedback
  * Saves or updates feedback for a recipe.
- * Body: { recipeTitle: string, feedback: "like" | "dislike", reason?: string }
+ * Body: { recipeTitle: string, feedback: "like" | "dislike" | "neutral", reason?: string, mode?: "toggle" | "set" }
+ * - toggle (default, used by thumbs): sending the same feedback again removes it
+ * - set (used after cooking): always saves this feedback, never removes it
+ * - neutral (a skipped post-cook rating) is only saved when there's no existing feedback,
+ *   so it never overwrites a real like or dislike
  */
 export async function POST(request: Request) {
   const { userId } = await auth();
@@ -63,6 +67,10 @@ export async function POST(request: Request) {
   if (!body.recipeTitle || !body.feedback) {
     return NextResponse.json({ error: "recipeTitle and feedback required" }, { status: 400 });
   }
+  if (!["like", "dislike", "neutral"].includes(body.feedback)) {
+    return NextResponse.json({ error: "feedback must be like, dislike, or neutral" }, { status: 400 });
+  }
+  const setMode = body.mode === "set";
   // Reasons only apply to dislikes; cap length since it goes into the LLM prompt
   const reason: string | null =
     body.feedback === "dislike" && typeof body.reason === "string" && body.reason.trim()
@@ -83,6 +91,13 @@ export async function POST(request: Request) {
     .then((rows) => rows[0] ?? null);
 
   if (existing) {
+    if (body.feedback === "neutral") {
+      // Keep their real opinion
+      return NextResponse.json({ unchanged: true, feedback: existing.feedback });
+    }
+    if (setMode && existing.feedback === body.feedback && !reason) {
+      return NextResponse.json({ unchanged: true, feedback: existing.feedback });
+    }
     if (existing.feedback === body.feedback && !reason) {
       // Same feedback — remove it (toggle off)
       await db.delete(recipeFeedback).where(eq(recipeFeedback.id, existing.id));

@@ -342,7 +342,6 @@ export default function ShopScreen() {
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Shopping list</Text>
           <Text style={styles.summary}>
             {totalCount === 0
               ? "Nothing here yet."
@@ -587,14 +586,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
+    alignItems: "center",
     paddingTop: 66,
     paddingHorizontal: layout.screenGutter,
     paddingBottom: 12,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
   },
   summary: {
     fontFamily: fonts.body,

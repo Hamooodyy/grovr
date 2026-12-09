@@ -18,6 +18,8 @@ export interface RecipeContext {
   restrictions: string[];
   likedRecipes: string[];
   dislikedRecipes: string[];
+  /** Cooked with a skipped rating: no strong opinion either way */
+  neutralRecipes: string[];
   /** Non-expired kitchen items, one per line, e.g. "- spinach (1 bunch) [use soon]" */
   pantryList: string[];
   servings: string;
@@ -38,6 +40,7 @@ export async function loadRecipeContext(profile: Profile): Promise<RecipeContext
   const restrictions = preferences.filter((p) => p.type === "restriction").map((p) => p.preference);
 
   const likedRecipes = feedback.filter((f) => f.feedback === "like").map((f) => f.recipeTitle);
+  const neutralRecipes = feedback.filter((f) => f.feedback === "neutral").map((f) => f.recipeTitle);
   const dislikedRecipes = feedback
     .filter((f) => f.feedback === "dislike")
     .map((f) => (f.reason ? `${f.recipeTitle} — reason: ${f.reason}` : f.recipeTitle));
@@ -82,6 +85,7 @@ export async function loadRecipeContext(profile: Profile): Promise<RecipeContext
     restrictions,
     likedRecipes,
     dislikedRecipes,
+    neutralRecipes,
     pantryList,
     servings,
     cookTimes,
