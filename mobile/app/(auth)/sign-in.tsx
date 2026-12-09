@@ -16,6 +16,19 @@ export default function SignInScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // New device: Clerk emails a code to confirm it's really them before the session is created
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
+
+  async function finishSignIn() {
+    if (!signIn) return;
+    const { error: finalizeError } = await signIn.finalize();
+    if (finalizeError) {
+      setError(finalizeError.message ?? "Could not complete sign in");
+      return;
+    }
+    router.replace("/(tabs)");
+  }
 
   async function handleSignIn() {
     if (!isLoaded || !signIn) return;
@@ -34,20 +47,72 @@ export default function SignInScreen() {
         return;
       }
 
-      const { error: finalizeError } = await signIn.finalize();
-      if (finalizeError) {
-        setError(finalizeError.message ?? "Could not complete sign in");
-        setLoading(false);
+      if (signIn.status === "needs_client_trust" || signIn.status === "needs_second_factor") {
+        const { error: sendError } = await signIn.mfa.sendEmailCode();
+        if (sendError) {
+          setError(sendError.message ?? "Could not send a code to your email");
+          return;
+        }
+        setCode("");
+        setNeedsCode(true);
         return;
       }
 
-      router.replace("/(tabs)");
+      await finishSignIn();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : JSON.stringify(err);
       setError(msg);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleVerifyCode() {
+    if (!signIn || !code.trim()) return;
+    setError("");
+    setLoading(true);
+
+    try {
+      const { error: verifyError } = await signIn.mfa.verifyEmailCode({ code: code.trim() });
+      if (verifyError) {
+        setError(verifyError.message ?? "That code is not right. Check it and try again.");
+        return;
+      }
+      await finishSignIn();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : JSON.stringify(err);
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (needsCode) {
+    return (
+      <LogoScreen title="Check your email" sentence={`We sent a code to ${email}. Enter it below.`}>
+        <View style={styles.form}>
+          <Field
+            label="Verification code"
+            value={code}
+            onChangeText={setCode}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            error={error || undefined}
+          />
+          <Button title={loading ? "Verifying..." : "Verify"} onPress={handleVerifyCode} disabled={loading} />
+          <Button
+            title="Back to sign in"
+            variant="secondary"
+            onPress={() => {
+              setNeedsCode(false);
+              setError("");
+            }}
+            style={styles.back}
+          />
+        </View>
+      </LogoScreen>
+    );
   }
 
   return (
@@ -99,6 +164,7 @@ const styles = StyleSheet.create({
   form: { gap: 20 },
   submit: { marginTop: space[1] },
   forgot: { alignSelf: "center", marginTop: -space[2] },
+  back: { marginTop: -space[2] },
   footer: { gap: space[3] },
   center: { textAlign: "center" },
 });
