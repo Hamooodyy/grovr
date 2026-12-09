@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Design handoff prototype files (not production code):
     "design_handoff_grovr/**",
+    "DesignUi/**",
+    // The Expo app is a separate project; these web (Next.js) rules don't fit it
+    "mobile/**",
   ]),
 ]);
 
