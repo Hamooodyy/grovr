@@ -99,10 +99,6 @@ export const radii = {
   card: 16, // cards, photos, cooking bar
   sheet: 24, // top of a bottom sheet
   round: 999, // icon buttons and radios only
-  /** @deprecated use control */ sm: 12,
-  /** @deprecated use card */ md: 16,
-  /** @deprecated use sheet */ lg: 24,
-  /** @deprecated use control. Pills are gone */ pill: 12,
 } as const;
 
 // ── Shadow: the cooking bar only. Buttons get their depth from a lip, see Button ──
@@ -114,13 +110,9 @@ const float = {
   shadowRadius: 24,
   elevation: 8,
 } as const;
-const none = {} as const;
 
 export const shadows = {
   float,
-  /** @deprecated cards are flat */ sm: none,
-  /** @deprecated cards are flat */ md: none,
-  /** @deprecated use float */ lg: float,
 } as const;
 
 // ── Type: one family, three weights ──
@@ -130,10 +122,6 @@ export const fonts = {
   regular: "InstrumentSans_400Regular",
   medium: "InstrumentSans_500Medium",
   semibold: "InstrumentSans_600SemiBold",
-  /** @deprecated use medium */ heading: "InstrumentSans_500Medium",
-  /** @deprecated use regular */ body: "InstrumentSans_400Regular",
-  /** @deprecated use semibold */ bodySemiBold: "InstrumentSans_600SemiBold",
-  /** @deprecated use semibold */ bodyBold: "InstrumentSans_600SemiBold",
 } as const;
 
 export const text = {
@@ -149,24 +137,6 @@ export const text = {
   smallMedium: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21 }, // chips, toasts
   smallStrong: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21 },
   caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 }, // tab bar only
-} as const;
-
-/** @deprecated old names, mapped to the new scale. Use `text`. */
-export const type = {
-  h1: text.display,
-  h2: text.display,
-  h3: text.title,
-  h4: text.heading,
-  h5: text.strong,
-  cardTitle: text.heading,
-  cardTitleLg: text.heading,
-  cardTitleMd: text.heading,
-  body: text.body,
-  bodySm: text.body,
-  secondary: text.small,
-  label: text.heading, // section labels are headings now, never capitals
-  meta: text.small,
-  tabLabel: text.caption,
 } as const;
 
 // ── Layout ──

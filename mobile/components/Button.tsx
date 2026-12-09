@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import * as Haptics from "expo-haptics";
 import { layout, radii, role, space, text } from "../lib/theme";
 
-type Variant = "primary" | "secondary" | "quiet" | "danger" | "cream" | "dark" | "ghost";
+type Variant = "primary" | "secondary" | "quiet" | "danger" | "cream" | "dark";
 
 interface ButtonProps {
   title: string;
@@ -27,7 +27,6 @@ const look: Record<Variant, { bg: string; pressed: string; fg: string; border: s
   danger: { bg: "transparent", pressed: role.sand, fg: role.clay, border: role.clay, edge: null },
   cream: { bg: role.page, pressed: role.sand, fg: role.night, border: role.page, edge: role.faint },
   dark: { bg: "transparent", pressed: role.green, fg: role.page, border: "rgba(245, 234, 216, 0.55)", edge: null },
-  ghost: { bg: "transparent", pressed: role.sand, fg: role.ink, border: role.outline, edge: null }, // old name for quiet
 };
 
 export function Button({ title, onPress, variant = "primary", compact, small, disabled = false, icon, style }: ButtonProps) {

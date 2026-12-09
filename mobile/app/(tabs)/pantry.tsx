@@ -454,8 +454,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: role.page },
   loading: { justifyContent: "center", alignItems: "center" },
   header: { paddingTop: layout.screenTop, paddingHorizontal: layout.screenGutter, gap: space[3] },
-  headerTop: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  title: { flex: 1, color: role.ink },
+  // Wraps at large text sizes, so the buttons drop below the title rather than squeezing it
+  headerTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
+  title: { flexGrow: 1, flexShrink: 0, maxWidth: "100%", color: role.ink },
   listContent: { paddingHorizontal: layout.screenGutter },
   trail: { flexDirection: "row", alignItems: "center", gap: space[3] },
   // Square corners, so it sits flush with the row

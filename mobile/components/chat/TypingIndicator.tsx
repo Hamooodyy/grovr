@@ -11,7 +11,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { colors, fonts } from "../../lib/theme";
+import { role, text } from "../../lib/theme";
 
 /**
  * Shown while Grovr is writing a reply: three softly pulsing dots, then after a
@@ -97,11 +97,10 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: colors.accent2.DEFAULT,
+    backgroundColor: role.sage,
   },
   status: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.neutral[600],
+    ...text.small,
+    color: role.muted,
   },
 });

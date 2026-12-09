@@ -31,7 +31,7 @@ export function CookTabButton(props: CookTabButtonProps) {
             {!pressed && <View style={styles.lip} />}
             <GrovrLogo size={32} color={role.page} />
           </View>
-          <Text style={[text.caption, { color: selected ? role.green : role.muted }, selected && { fontFamily: fonts.semibold }]}>
+          <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={[text.caption, { color: selected ? role.green : role.muted }, selected && { fontFamily: fonts.semibold }]}>
             Cook
           </Text>
         </>

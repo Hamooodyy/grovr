@@ -15,7 +15,7 @@ function tabIcon(Icon: LucideIcon) {
 
 function tabLabel(label: string) {
   return ({ focused }: { focused: boolean }) => (
-    <Text style={[text.caption, { color: focused ? role.green : role.muted }, focused && { fontFamily: fonts.semibold }]}>
+    <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={[text.caption, { color: focused ? role.green : role.muted }, focused && { fontFamily: fonts.semibold }]}>
       {label}
     </Text>
   );
