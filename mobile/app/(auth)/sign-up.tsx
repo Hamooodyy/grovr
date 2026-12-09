@@ -1,31 +1,30 @@
 import { useSignUp, useAuth } from "@clerk/expo";
-import { Link, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { StyleSheet, Text, View } from "react-native";
+import { role, space, text } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { Field } from "../../components/Field";
+import { LogoScreen } from "../../components/LogoScreen";
+import { TextLink } from "../../components/TextLink";
+import { usePreview } from "../../lib/dev-preview";
 
 export default function SignUpScreen() {
   const { signUp } = useSignUp();
   const { isLoaded } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const preview = usePreview();
+  const [email, setEmail] = useState(preview === "verify" ? "maya@example.com" : "");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [pendingVerification, setPendingVerification] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(preview === "verify");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   async function handleSignUp() {
     if (!isLoaded || !signUp) return;
     setError("");
+    setLoading(true);
 
     try {
       const { error: createError } = await signUp.password({
@@ -48,12 +47,15 @@ export default function SignUpScreen() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : JSON.stringify(err);
       setError(msg);
+    } finally {
+      setLoading(false);
     }
   }
 
   async function handleVerify() {
     if (!isLoaded || !signUp) return;
     setError("");
+    setLoading(true);
 
     try {
       const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code });
@@ -73,146 +75,75 @@ export default function SignUpScreen() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : JSON.stringify(err);
       setError(msg);
+    } finally {
+      setLoading(false);
     }
   }
 
   if (pendingVerification) {
     return (
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <View style={styles.inner}>
-          <Text style={styles.heading}>Verify your email</Text>
-          <Text style={styles.subtitle}>We sent a code to {email}</Text>
-
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          <TextInput
-            style={styles.input}
-            placeholder="Verification code"
-            placeholderTextColor={colors.neutral[500]}
+      <LogoScreen title="Verify your email" sentence={`We sent a code to ${email}`}>
+        <View style={styles.form}>
+          <Field
+            label="Verification code"
             value={code}
             onChangeText={setCode}
             keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            error={error || undefined}
           />
-
-          <Button title="Verify" onPress={handleVerify} />
+          <Button title={loading ? "Verifying..." : "Verify"} onPress={handleVerify} disabled={loading} />
         </View>
-      </KeyboardAvoidingView>
+      </LogoScreen>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <LogoScreen
+      title="Cook what you already have"
+      titleMaxWidth={260}
+      headingGap={28}
+      footer={
+        <View style={styles.footer}>
+          <Text style={[text.small, { color: role.muted }]}>Already have an account?</Text>
+          <TextLink title="Sign in" onPress={() => router.replace("/(auth)/sign-in")} />
+        </View>
+      }
     >
-      <View style={styles.inner}>
-        <Text style={styles.logo}>Grovr</Text>
-        <Text style={styles.subtitle}>Create your account</Text>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <TextInput
-          style={styles.input}
-          placeholder="Email"
-          placeholderTextColor={colors.neutral[500]}
+      <View style={styles.form}>
+        <Field
+          label="Email"
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
+          autoComplete="email"
           keyboardType="email-address"
+          textContentType="emailAddress"
         />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor={colors.neutral[500]}
+        <Field
+          label="Password"
           value={password}
           onChangeText={setPassword}
           secureTextEntry
+          autoComplete="new-password"
+          textContentType="newPassword"
+          error={error || undefined}
         />
-
-        <Button title="Sign up" onPress={handleSignUp} />
-
+        <Button
+          title={loading ? "Creating account..." : "Create account"}
+          onPress={handleSignUp}
+          disabled={loading}
+          style={styles.submit}
+        />
         <View nativeID="clerk-captcha" />
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Already have an account? </Text>
-          <Link href="/(auth)/sign-in" asChild>
-            <Pressable>
-              <Text style={styles.link}>Sign in</Text>
-            </Pressable>
-          </Link>
-        </View>
       </View>
-    </KeyboardAvoidingView>
+    </LogoScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  inner: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: layout.screenGutter,
-  },
-  logo: {
-    fontFamily: fonts.heading,
-    fontSize: 40,
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 4,
-  },
-  heading: {
-    fontFamily: fonts.heading,
-    fontSize: 28,
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    lineHeight: 24,
-    color: colors.neutral[600],
-    textAlign: "center",
-    marginBottom: 40,
-  },
-  input: {
-    minHeight: 52,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.text,
-    marginBottom: 14,
-  },
-  error: {
-    fontFamily: fonts.body,
-    color: "#b91c1c",
-    textAlign: "center",
-    marginBottom: 16,
-    fontSize: 14,
-  },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 24,
-  },
-  footerText: {
-    fontFamily: fonts.body,
-    color: colors.neutral[600],
-    fontSize: 14,
-  },
-  link: {
-    fontFamily: fonts.bodySemiBold,
-    color: colors.cta.DEFAULT,
-    fontSize: 14,
-  },
+  form: { gap: 20 },
+  submit: { marginTop: space[1] },
+  footer: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
 });

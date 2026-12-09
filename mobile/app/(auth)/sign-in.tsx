@@ -1,17 +1,12 @@
 import { useSignIn, useAuth } from "@clerk/expo";
-import { Link, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { StyleSheet, Text, View } from "react-native";
+import { role, space, text } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { Field } from "../../components/Field";
+import { LogoScreen } from "../../components/LogoScreen";
+import { TextLink } from "../../components/TextLink";
 
 export default function SignInScreen() {
   const { signIn } = useSignIn();
@@ -56,120 +51,54 @@ export default function SignInScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <LogoScreen
+      title="Welcome back"
+      footer={
+        <View style={styles.footer}>
+          <Text style={[text.small, styles.center, { color: role.muted }]}>New to Grovr?</Text>
+          <Button title="Create an account" variant="secondary" onPress={() => router.push("/(auth)/sign-up")} />
+        </View>
+      }
     >
-      <View style={styles.inner}>
-        <Text style={styles.logo}>Grovr</Text>
-        <Text style={styles.subtitle}>Your kitchen companion</Text>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <TextInput
-          style={styles.input}
-          placeholder="Email"
-          placeholderTextColor={colors.neutral[500]}
+      <View style={styles.form}>
+        <Field
+          label="Email"
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
+          autoComplete="email"
           keyboardType="email-address"
+          textContentType="emailAddress"
         />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor={colors.neutral[500]}
+        <Field
+          label="Password"
           value={password}
           onChangeText={setPassword}
           secureTextEntry
+          autoComplete="current-password"
+          textContentType="password"
+          error={error || undefined}
         />
-
         <Button
           title={loading ? "Signing in..." : "Sign in"}
           onPress={handleSignIn}
           disabled={loading}
+          style={styles.submit}
         />
-
-        <Link href="/(auth)/forgot-password" asChild>
-          <Pressable style={styles.forgotRow}>
-            <Text style={styles.link}>Forgot password?</Text>
-          </Pressable>
-        </Link>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Don't have an account? </Text>
-          <Link href="/(auth)/sign-up" asChild>
-            <Pressable>
-              <Text style={styles.link}>Sign up</Text>
-            </Pressable>
-          </Link>
-        </View>
+        <TextLink
+          title="Forgot password?"
+          onPress={() => router.push("/(auth)/forgot-password")}
+          style={styles.forgot}
+        />
       </View>
-    </KeyboardAvoidingView>
+    </LogoScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  inner: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: layout.screenGutter,
-  },
-  logo: {
-    fontFamily: fonts.heading,
-    fontSize: 40,
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    lineHeight: 24,
-    color: colors.neutral[600],
-    textAlign: "center",
-    marginBottom: 40,
-  },
-  input: {
-    minHeight: 52,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 16,
-    color: colors.text,
-    marginBottom: 14,
-  },
-  error: {
-    fontFamily: fonts.body,
-    color: "#b91c1c",
-    textAlign: "center",
-    marginBottom: 16,
-    fontSize: 14,
-  },
-  forgotRow: {
-    alignItems: "center",
-    marginTop: 16,
-  },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 24,
-  },
-  footerText: {
-    fontFamily: fonts.body,
-    color: colors.neutral[600],
-    fontSize: 14,
-  },
-  link: {
-    fontFamily: fonts.bodySemiBold,
-    color: colors.cta.DEFAULT,
-    fontSize: 14,
-  },
+  form: { gap: 20 },
+  submit: { marginTop: space[1] },
+  forgot: { alignSelf: "center", marginTop: -space[2] },
+  footer: { gap: space[3] },
+  center: { textAlign: "center" },
 });

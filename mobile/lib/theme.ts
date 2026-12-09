@@ -1,11 +1,11 @@
 /**
- * Organic Design System tokens for Grovr.
+ * Grovr design tokens. Drop-in replacement for the old lib/theme.ts:
+ * every old export name still exists, so nothing breaks while you migrate.
  *
- * All colors, spacing, radii, shadows and typography constants live here.
- * Every screen imports from this file — never use raw hex values.
+ * In new code use `role`, `text`, `space` and `radii`. Never a raw hex.
  */
 
-// ── Colors ──
+// ── Palette (unchanged) ──
 
 export const colors = {
   bg: "#f5ead8",
@@ -63,92 +63,141 @@ export const colors = {
   },
 } as const;
 
-// ── Spacing (4.4px base, 1.1× density) ──
+// ── Roles: what each color is for ──
 
-export const space = {
-  1: 4.4,
-  2: 8.8,
-  3: 13.2,
-  4: 17.6,
-  6: 26.4,
-  8: 35.2,
+export const role = {
+  page: colors.bg, // every background
+  paper: colors.neutral[100], // inputs, secondary buttons, chips, tiles
+  sand: colors.surface, // back and close buttons, pressed rows, user messages
+  outline: colors.neutral[600], // border of anything you can press or type in (3:1). Never text
+  ink: colors.text, // main text
+  muted: colors.neutral[700], // secondary text: the lightest grey allowed for words
+  line: colors.divider, // hairlines between rows. Never a control border
+  green: colors.cta.DEFAULT, // primary action, selection, top pick
+  greenPressed: colors.cta.pressed,
+  mist: colors.cta[200], // secondary text on green or night
+  clay: colors.accent[700], // use soon, missing, errors, destructive
+  sage: colors.accent2[700], // fresh, you have it
+  night: colors.cta[800], // Cook mode steps, cooking bar
+  nightLine: "rgba(245, 234, 216, 0.2)", // hairline on night or green
+  nightTrack: "rgba(245, 234, 216, 0.28)", // unfilled tally or progress on night or green
+  track: colors.neutral[300], // unfilled progress
+  faint: colors.neutral[400], // unfilled tally, sheet handle
+  toast: colors.neutral[900],
+  scrim: "rgba(32, 30, 29, 0.45)", // behind sheets
 } as const;
 
-// ── Border radii ──
+// ── Space: 4 point scale ──
+
+export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24, 8: 32, 12: 48 } as const;
+
+// ── Corners ──
 
 export const radii = {
-  sm: 8,
-  md: 16,
-  lg: 28,
-  card: 32, // lg × 1.15
-  pill: 999,
+  check: 6, // checkbox
+  control: 12, // buttons, inputs, chips, tiles, toast
+  card: 16, // cards, photos, cooking bar
+  sheet: 24, // top of a bottom sheet
+  round: 999, // icon buttons and radios only
+  /** @deprecated use control */ sm: 12,
+  /** @deprecated use card */ md: 16,
+  /** @deprecated use sheet */ lg: 24,
+  /** @deprecated use control. Pills are gone */ pill: 12,
 } as const;
 
-// ── Shadows ──
+// ── Shadow: the cooking bar only. Buttons get their depth from a lip, see Button ──
+
+const float = {
+  shadowColor: colors.neutral[900],
+  shadowOffset: { width: 0, height: 8 },
+  shadowOpacity: 0.22,
+  shadowRadius: 24,
+  elevation: 8,
+} as const;
+const none = {} as const;
 
 export const shadows = {
-  sm: {
-    shadowColor: "#2e2b25",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.14,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  md: {
-    shadowColor: "#2e2b25",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  lg: {
-    shadowColor: "#2e2b25",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.22,
-    shadowRadius: 32,
-    elevation: 8,
-  },
+  float,
+  /** @deprecated cards are flat */ sm: none,
+  /** @deprecated cards are flat */ md: none,
+  /** @deprecated use float */ lg: float,
 } as const;
 
-// ── Typography ──
+// ── Type: one family, three weights ──
+// Weight comes from the family name. Never set fontWeight.
 
 export const fonts = {
-  heading: "Caprasimo_400Regular",
-  body: "Figtree_400Regular",
-  bodySemiBold: "Figtree_600SemiBold",
-  bodyBold: "Figtree_700Bold",
+  regular: "InstrumentSans_400Regular",
+  medium: "InstrumentSans_500Medium",
+  semibold: "InstrumentSans_600SemiBold",
+  /** @deprecated use medium */ heading: "InstrumentSans_500Medium",
+  /** @deprecated use regular */ body: "InstrumentSans_400Regular",
+  /** @deprecated use semibold */ bodySemiBold: "InstrumentSans_600SemiBold",
+  /** @deprecated use semibold */ bodyBold: "InstrumentSans_600SemiBold",
 } as const;
 
+export const text = {
+  hero: { fontFamily: fonts.medium, fontSize: 48, lineHeight: 50, letterSpacing: -1.6 }, // Welcome only
+  display: { fontFamily: fonts.medium, fontSize: 34, lineHeight: 38, letterSpacing: -0.8 },
+  title: { fontFamily: fonts.medium, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  step: { fontFamily: fonts.regular, fontSize: 28, lineHeight: 38, letterSpacing: -0.3 }, // Cook mode only
+  heading: { fontFamily: fonts.semibold, fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
+  label: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22 },
+  strong: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
+  small: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
+  smallMedium: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21 }, // chips, toasts
+  smallStrong: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21 },
+  caption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 }, // tab bar only
+} as const;
+
+/** @deprecated old names, mapped to the new scale. Use `text`. */
 export const type = {
-  h1: { fontFamily: fonts.heading, fontSize: 40, lineHeight: 42, letterSpacing: -0.6 },
-  h2: { fontFamily: fonts.heading, fontSize: 32, lineHeight: 36, letterSpacing: -0.48 },
-  h3: { fontFamily: fonts.heading, fontSize: 25, lineHeight: 28, letterSpacing: -0.38 },
-  h4: { fontFamily: fonts.heading, fontSize: 20, lineHeight: 22, letterSpacing: -0.3 },
-  h5: { fontFamily: fonts.heading, fontSize: 16, lineHeight: 18, letterSpacing: -0.24 },
-  cardTitle: { fontFamily: fonts.heading, fontSize: 17, lineHeight: 19, letterSpacing: -0.26 },
-  cardTitleLg: { fontFamily: fonts.heading, fontSize: 22, lineHeight: 25, letterSpacing: -0.33 },
-  cardTitleMd: { fontFamily: fonts.heading, fontSize: 19, lineHeight: 21, letterSpacing: -0.29 },
-  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 23 },
-  bodySm: { fontFamily: fonts.body, fontSize: 14, lineHeight: 22 },
-  secondary: { fontFamily: fonts.body, fontSize: 13, lineHeight: 20 },
-  label: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    lineHeight: 14,
-    letterSpacing: 0.96,
-    textTransform: "uppercase" as const,
-  },
-  meta: { fontFamily: fonts.body, fontSize: 11, lineHeight: 14 },
-  tabLabel: { fontFamily: fonts.bodySemiBold, fontSize: 11, lineHeight: 13 },
+  h1: text.display,
+  h2: text.display,
+  h3: text.title,
+  h4: text.heading,
+  h5: text.strong,
+  cardTitle: text.heading,
+  cardTitleLg: text.heading,
+  cardTitleMd: text.heading,
+  body: text.body,
+  bodySm: text.body,
+  secondary: text.small,
+  label: text.heading, // section labels are headings now, never capitals
+  meta: text.small,
+  tabLabel: text.caption,
 } as const;
 
-// ── Layout constants ──
+// ── Layout ──
 
 export const layout = {
-  screenGutter: 20,
+  screenTop: 64, // top of content, clear of the status bar
+  screenGutter: 24,
   onboardingGutter: 24,
-  tabBarHeight: 82, // 10 top + 52 content + 30 bottom (home indicator)
+  footerBottom: 40, // clear of the home indicator
+  tabBarHeight: 88,
   minTapTarget: 44,
+  rowHeight: 56,
+  rowHeightTwoLine: 68,
   optionRowHeight: 56,
   ctaHeight: 54,
+} as const;
+
+// ── Icons (lucide-react-native) ──
+
+export const icons = { size: 22, stroke: 1.6, strokeActive: 2 } as const;
+
+// ── Motion, in ms. Skip all of it when useReducedMotion() is true ──
+
+export const motion = {
+  press: 90,
+  tallyStroke: 50, // stagger
+  shelfItem: 140, // stagger, logo loader
+  check: 120,
+  strike: 250,
+  enter: 280, // sheets, step slides
+  exit: 200,
+  pulse: 1200, // finished timer
+  toast: 4000, // how long it stays
 } as const;

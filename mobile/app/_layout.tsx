@@ -2,18 +2,16 @@ import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { createContext, useContext, useEffect, useState } from "react";
-import { Text, View } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
-import { useFonts, Caprasimo_400Regular } from "@expo-google-fonts/caprasimo";
 import {
-  Figtree_400Regular,
-  Figtree_600SemiBold,
-  Figtree_700Bold,
-} from "@expo-google-fonts/figtree";
+  useFonts,
+  InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
+  InstrumentSans_600SemiBold,
+} from "@expo-google-fonts/instrument-sans";
 import { getOnboarding } from "../lib/api";
-import { colors, type as typ } from "../lib/theme";
-import { Button } from "../components/Button";
 import { BrandedLoader } from "../components/BrandedLoader";
+import { CouldNotConnect } from "../components/CouldNotConnect";
 
 // Keep the native launch screen (the logo) up until the app can draw its own copy of it
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -50,6 +48,8 @@ function AuthGate() {
 
   useEffect(() => {
     if (!isLoaded) return;
+    // Development screen previews (app/dev) stay put, signed in or not
+    if (__DEV__ && segments[0] === "dev") return;
 
     if (!isSignedIn) {
       setOnboardingChecked(false);
@@ -101,14 +101,7 @@ function AuthGate() {
   }, [isLoaded, isSignedIn, sessionId, onboardingChecked, onboardingDone, onboardingError, segments]);
 
   if (onboardingError) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 32, backgroundColor: colors.bg }}>
-        <Text style={{ ...typ.h3, color: colors.text, textAlign: "center", marginBottom: 20 }}>
-          Couldn't connect
-        </Text>
-        <Button title="Try again" onPress={() => setOnboardingError(false)} />
-      </View>
-    );
+    return <CouldNotConnect onRetry={() => setOnboardingError(false)} />;
   }
 
   return (
@@ -142,10 +135,9 @@ function AuthGate() {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Caprasimo_400Regular,
-    Figtree_400Regular,
-    Figtree_600SemiBold,
-    Figtree_700Bold,
+    InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
+    InstrumentSans_600SemiBold,
   });
 
   useEffect(() => {
