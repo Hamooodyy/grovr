@@ -1,8 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { db } from "@/lib/db";
-import { userProfiles } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import {
   isPantryCategory,
   serializeItem,
@@ -11,15 +8,6 @@ import {
 } from "@/lib/pantry-upsert";
 
 const MAX_ITEMS = 60;
-
-async function getProfile(userId: string) {
-  return db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-}
 
 /** Validates one item from the request; returns null if it's unusable. */
 function parseItem(raw: unknown): PantryItemInput | null {
@@ -46,10 +34,9 @@ function parseItem(raw: unknown): PantryItemInput | null {
  * Returns: { items, added, merged }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   let body: { items?: unknown };
   try {
@@ -77,9 +64,7 @@ export async function POST(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   // One at a time, so two entries for the same item in this batch merge instead of duplicating
   const results = [];

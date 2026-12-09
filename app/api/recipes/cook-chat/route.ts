@@ -1,8 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { db } from "@/lib/db";
-import { userProfiles } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { loadRecipeContext } from "@/lib/recipe-context";
 import { parseMessages } from "@/lib/recipe-chat";
 import { runCookChat, type CookRecipe } from "@/lib/cook-chat";
@@ -44,10 +41,9 @@ function parseRecipe(raw: unknown): CookRecipe | null {
  * Errors: 429 { code: "limit_reached" }, 502 { code: "chat_failed" }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   let body: Record<string, unknown>;
   try {
@@ -63,15 +59,8 @@ export async function POST(request: Request) {
   const stepIndex =
     typeof body.stepIndex === "number" ? Math.max(0, Math.min(recipe.instructions.length - 1, Math.floor(body.stepIndex))) : 0;
 
-  const profile = await db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  const profile = await getProfile(userId);
+  if (!profile) return profileNotFound().response;
 
   const date = resolveLocalDate(body.localDate);
   const reservation = await reserve("cook", userId, date);

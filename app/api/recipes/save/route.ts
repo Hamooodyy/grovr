@@ -1,27 +1,18 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { userProfiles, savedRecipes } from "@/lib/db/schema";
+import { savedRecipes } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 
-async function getProfile(userId: string) {
-  return db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-}
 
 /**
  * GET /api/recipes/save
  * Returns all saved recipes for the user.
  */
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const profile = await getProfile(userId);
   if (!profile) {
@@ -54,10 +45,9 @@ export async function GET() {
  * Saves a recipe. Body: recipe fields, plus optional cooked: true to save it straight into "Cooked".
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
   if (!body.title) {
@@ -65,9 +55,7 @@ export async function POST(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const inserted = await db
     .insert(savedRecipes)
@@ -92,10 +80,9 @@ export async function POST(request: Request) {
  * Marks a saved recipe as cooked. Body: { id: number }
  */
 export async function PATCH(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
   const recipeId: number = body.id;
@@ -104,9 +91,7 @@ export async function PATCH(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   await db
     .update(savedRecipes)
@@ -123,10 +108,9 @@ export async function PATCH(request: Request) {
  * Removes a saved recipe by ID.
  */
 export async function DELETE(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
   const recipeId: number = body.id;
@@ -135,9 +119,7 @@ export async function DELETE(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   await db
     .delete(savedRecipes)

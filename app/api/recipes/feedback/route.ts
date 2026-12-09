@@ -1,27 +1,18 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { userProfiles, recipeFeedback } from "@/lib/db/schema";
+import { recipeFeedback } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 
-async function getProfile(userId: string) {
-  return db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-}
 
 /**
  * GET /api/recipes/feedback
  * Returns all recipe feedback for the user.
  */
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const profile = await getProfile(userId);
   if (!profile) {
@@ -53,15 +44,12 @@ export async function GET() {
  *   so it never overwrites a real like or dislike
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const body = await request.json();
   if (!body.recipeTitle || !body.feedback) {

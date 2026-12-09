@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { userProfiles, pantryItems } from "@/lib/db/schema";
+import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { normalizeUnit, convertUnits, sameFamily } from "@/lib/units";
 
@@ -32,15 +32,6 @@ function findMatch(ingredientName: string, items: PantryRow[]): PantryRow | unde
   );
 }
 
-async function getProfile(userId: string) {
-  return db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-}
-
 /**
  * POST /api/pantry/deduct
  * Subtracts recipe ingredients from the user's pantry.
@@ -49,15 +40,12 @@ async function getProfile(userId: string) {
  * Body: { ingredients: Array<{ name, quantity, unit }> }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const body = await request.json();
   const ingredients: Array<{ name: string; quantity: string; unit: string; inPantry: boolean }> =

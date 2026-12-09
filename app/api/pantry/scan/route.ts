@@ -1,8 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { db } from "@/lib/db";
-import { userProfiles } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { analyzeKitchenPhoto, type ScanImageType } from "@/lib/kitchen-scan";
 import { getQuota, release, reserve, resolveLocalDate } from "@/lib/daily-limit";
 
@@ -13,25 +10,15 @@ export const maxDuration = 60;
 const MAX_IMAGE_BASE64_CHARS = 4_000_000;
 const IMAGE_TYPES: ScanImageType[] = ["image/jpeg", "image/png", "image/webp"];
 
-async function getProfile(userId: string) {
-  return db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-}
-
 /**
  * GET /api/pantry/scan?localDate=YYYY-MM-DD
  * How many photo scans the user has left today.
  * Returns: { limit, used, remaining } (limit and remaining are null when unlimited)
  */
 export async function GET(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const localDate = new URL(request.url).searchParams.get("localDate");
   return NextResponse.json(await getQuota("scan", userId, resolveLocalDate(localDate)));
@@ -50,10 +37,9 @@ export async function GET(request: Request) {
  * Errors: 429 { code: "limit_reached" }, 422 { code: "no_items" }, 502 { code: "scan_failed" }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   let body: Record<string, unknown>;
   try {
@@ -76,9 +62,7 @@ export async function POST(request: Request) {
     : "image/jpeg";
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const date = resolveLocalDate(body.localDate);
   const reservation = await reserve("scan", userId, date);

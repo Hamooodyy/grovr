@@ -1,28 +1,18 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { userProfiles, pantryItems } from "@/lib/db/schema";
+import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { isPantryCategory, serializeItem, upsertPantryItem } from "@/lib/pantry-upsert";
-
-async function getProfile(userId: string) {
-  return db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-}
 
 /**
  * GET /api/pantry
  * Returns all pantry items for the authenticated user with computed freshness status.
  */
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const profile = await getProfile(userId);
   if (!profile) {
@@ -56,10 +46,9 @@ export async function GET() {
  * Body: { name: string, category?: PantryCategory, quantity?: number, unit?: string }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
   const name: string = body.name?.trim();
@@ -71,9 +60,7 @@ export async function POST(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const result = await upsertPantryItem(profile.id, {
     name,
@@ -98,10 +85,9 @@ export async function POST(request: Request) {
  * Body: { id: number, quantity?: number, unit?: string, category?: string }
  */
 export async function PATCH(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
   const itemId: number = body.id;
@@ -110,9 +96,7 @@ export async function PATCH(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const updates: Record<string, unknown> = {};
   if (body.quantity !== undefined) updates.quantity = body.quantity;
@@ -139,10 +123,9 @@ export async function PATCH(request: Request) {
  * Body: { id: number, reason?: "used" | "expired" }
  */
 export async function DELETE(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
   const itemId: number = body.id;
@@ -151,9 +134,7 @@ export async function DELETE(request: Request) {
   }
 
   const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   // TODO: log removal reason (body.reason) for future analytics
   await db
