@@ -13,7 +13,7 @@ const raleway = Raleway({
 
 export const metadata: Metadata = {
   title: "Grovr",
-  description: "Your grocery companion — know what you have, know what to cook",
+  description: "Cook from what you already have. Pick up only what's missing.",
 };
 
 export default function RootLayout({

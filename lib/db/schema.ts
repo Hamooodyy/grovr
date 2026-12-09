@@ -133,3 +133,13 @@ export const recipeFeedback = pgTable(
   },
   (table) => [index("idx_recipe_feedback_user").on(table.userId)]
 );
+
+// ── Waitlist signups (marketing site) ──
+
+export const waitlistSignups = pgTable("waitlist_signups", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

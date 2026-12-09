@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function LandingPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -184,8 +184,8 @@ export default function LandingPage() {
             >
               How it works
             </button>
-            <a
-              href="#"
+            <button
+              onClick={() => scrollTo("waitlist")}
               style={{
                 background: "var(--green)",
                 color: "white",
@@ -199,12 +199,11 @@ export default function LandingPage() {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: 6,
-                textDecoration: "none",
               }}
             >
-              Download the app
+              Join the waitlist
               <ChevronIcon />
-            </a>
+            </button>
           </div>
         </nav>
 
@@ -237,12 +236,26 @@ export default function LandingPage() {
               zIndex: 1,
             }}
           >
-            Know what you have. Know what to cook.
+            Cook from what you already have. Pick up only what&apos;s missing.
           </h1>
+          <p
+            className="lp-anim-2"
+            style={{
+              color: "var(--muted)",
+              fontSize: "clamp(17px, 2vw, 20px)",
+              lineHeight: 1.6,
+              maxWidth: 560,
+              position: "relative",
+              zIndex: 1,
+            }}
+          >
+            {SUBHEADLINE}
+          </p>
 
 
           <div
-            className="lp-anim-2"
+            id="waitlist"
+            className="lp-anim-3"
             style={{
               display: "flex",
               alignItems: "center",
@@ -254,28 +267,7 @@ export default function LandingPage() {
               marginTop: 40,
             }}
           >
-            <a
-              href="#"
-              style={{
-                background: "var(--green)",
-                color: "white",
-                border: "none",
-                padding: "16px 32px",
-                borderRadius: 14,
-                fontFamily: "inherit",
-                fontSize: 16,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                boxShadow: "0 4px 20px rgba(22,163,74,0.3)",
-                textDecoration: "none",
-              }}
-            >
-              <CartIcon size={16} color="rgba(255,255,255,0.85)" />
-              Download on the App Store
-            </a>
+            <WaitlistForm />
             <button
               onClick={() => scrollTo("how-it-works")}
               style={{
@@ -343,8 +335,7 @@ export default function LandingPage() {
               lineHeight: 1.6,
             }}
           >
-            Grovr learns what you have and helps you cook smarter — no
-            spreadsheets, no guesswork.
+            {SUBHEADLINE}
           </p>
 
           <div
@@ -412,11 +403,6 @@ export default function LandingPage() {
               }}
             >
               <FeatureItem
-                icon={<PinIcon color="rgba(255,255,255,0.7)" />}
-                title="Smart pantry"
-                desc="Track what you have. See what's fresh, what's expiring, and what you're running low on."
-              />
-              <FeatureItem
                 icon={<BarChartIcon color="rgba(255,255,255,0.7)" />}
                 title="Personalized recipes"
                 desc="Recommendations based on your pantry, your preferences, and what needs to be used soon."
@@ -425,6 +411,11 @@ export default function LandingPage() {
                 icon={<HeartIcon color="rgba(255,255,255,0.7)" />}
                 title="Shopping lists"
                 desc="One tap to add missing ingredients from any recipe to your grocery list."
+              />
+              <FeatureItem
+                icon={<PinIcon color="rgba(255,255,255,0.7)" />}
+                title="Smart pantry"
+                desc="Track what you have. See what's fresh, what's expiring, and what you're running low on."
               />
             </div>
           </div>
@@ -468,7 +459,7 @@ export default function LandingPage() {
                 Grovr
               </div>
               <div style={{ fontSize: 13, color: "rgba(255,255,255,0.35)", marginTop: 4 }}>
-                Your grocery companion.
+                Dinner starts in your kitchen.
               </div>
             </div>
           </div>
@@ -493,7 +484,125 @@ export default function LandingPage() {
   );
 }
 
+const SUBHEADLINE =
+  "Notes and recipe apps make you start from scratch. Grovr starts from your kitchen.";
+
 /* ── Sub-components ── */
+
+function WaitlistForm() {
+  const [email, setEmail] = useState("");
+  const [company, setCompany] = useState("");
+  const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">(
+    "idle"
+  );
+  const [error, setError] = useState("");
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setStatus("loading");
+    setError("");
+    try {
+      const res = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, company }),
+      });
+      const data: { error?: string } = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong. Please try again.");
+        setStatus("error");
+        return;
+      }
+      setStatus("done");
+    } catch {
+      setError("Something went wrong. Please try again.");
+      setStatus("error");
+    }
+  }
+
+  if (status === "done") {
+    return (
+      <div
+        role="status"
+        style={{
+          background: "var(--green-light)",
+          color: "var(--green)",
+          padding: "16px 28px",
+          borderRadius: 14,
+          fontSize: 16,
+          fontWeight: 700,
+        }}
+      >
+        You&apos;re on the list. We&apos;ll email you when Grovr is ready.
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}
+    >
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        <input
+          type="email"
+          required
+          placeholder="you@example.com"
+          aria-label="Email address"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          style={{
+            padding: "15px 18px",
+            borderRadius: 14,
+            border: "1.5px solid var(--border)",
+            fontFamily: "inherit",
+            fontSize: 16,
+            width: 280,
+            maxWidth: "100%",
+            background: "white",
+            color: "var(--text)",
+            boxShadow: "var(--shadow)",
+          }}
+        />
+        {/* Honeypot: hidden from people, bots fill it in */}
+        <input
+          type="text"
+          name="company"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          value={company}
+          onChange={(e) => setCompany(e.target.value)}
+          style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }}
+        />
+        <button
+          type="submit"
+          disabled={status === "loading"}
+          style={{
+            background: "var(--green)",
+            color: "white",
+            border: "none",
+            padding: "16px 28px",
+            borderRadius: 14,
+            fontFamily: "inherit",
+            fontSize: 16,
+            fontWeight: 600,
+            cursor: status === "loading" ? "default" : "pointer",
+            opacity: status === "loading" ? 0.7 : 1,
+            boxShadow: "0 4px 20px rgba(22,163,74,0.3)",
+          }}
+        >
+          {status === "loading" ? "Joining…" : "Join the waitlist"}
+        </button>
+      </div>
+      {status === "error" && (
+        <p role="alert" style={{ color: "#dc2626", fontSize: 14 }}>
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
 
 function StepCard({
   index,
