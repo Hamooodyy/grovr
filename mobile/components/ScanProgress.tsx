@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, Image, StyleSheet, Text, View } from "react-native";
-import { colors, fonts, radii, type as typ } from "../lib/theme";
+import { layout, radii, role, space, text } from "../lib/theme";
 
 /**
  * Loading screen while a kitchen photo is analyzed.
@@ -44,58 +44,33 @@ export function ScanProgress({ photoUri, finished }: ScanProgressProps) {
 
   return (
     <View style={styles.container}>
-      <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
-      <Text style={styles.stageText}>{STAGES[stage].text}</Text>
-      <View style={styles.progressBg}>
-        <Animated.View
-          style={[
-            styles.progressFill,
-            { width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) },
-          ]}
+      <View style={styles.block}>
+        <Image
+          source={{ uri: photoUri || undefined }}
+          style={styles.photo}
+          resizeMode="cover"
+          accessibilityLabel="Your photo"
         />
+        <View style={styles.status}>
+          <Text style={[text.heading, { color: role.ink }]} accessibilityLiveRegion="polite">
+            {STAGES[stage].text}
+          </Text>
+          <View style={styles.track}>
+            <Animated.View
+              style={[styles.fill, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]}
+            />
+          </View>
+        </View>
       </View>
-      <Text style={styles.hint}>This usually takes 15–20 seconds.</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-  },
-  photo: {
-    width: "80%",
-    aspectRatio: 3 / 4,
-    borderRadius: radii.lg,
-    marginBottom: 28,
-    opacity: 0.9,
-  },
-  stageText: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 20,
-    textAlign: "center",
-  },
-  progressBg: {
-    width: "80%",
-    height: 6,
-    backgroundColor: colors.neutral[300],
-    borderRadius: radii.pill,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-  },
-  hint: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginTop: 14,
-  },
+  container: { flex: 1, justifyContent: "center", paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
+  block: { alignItems: "center", gap: space[8] },
+  photo: { width: 270, height: 360, borderRadius: radii.card, backgroundColor: role.track },
+  status: { alignSelf: "stretch", gap: space[3] },
+  track: { height: 3, borderRadius: 1.5, backgroundColor: role.track, overflow: "hidden" },
+  fill: { height: 3, borderRadius: 1.5, backgroundColor: role.green },
 });

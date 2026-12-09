@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   ApiError,
   addPantryItemsBulk,
@@ -16,9 +16,11 @@ import {
 } from "../lib/api";
 import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
 import { setFlash } from "../lib/flash";
-import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
+import { layout, radii, role, space, text } from "../lib/theme";
 import { DoorOpen, Focus, Sun } from "lucide-react-native";
 import { Button } from "../components/Button";
+import { BackButton } from "../components/BackButton";
+import { usePreview } from "../lib/dev-preview";
 import { ScanProgress } from "../components/ScanProgress";
 import { ScanReview } from "../components/ScanReview";
 import type { EditableItem } from "../components/ScanItemSheet";
@@ -31,27 +33,9 @@ import type { EditableItem } from "../components/ScanItemSheet";
 type Step = "pick" | "analyzing" | "review" | "error";
 
 const TIPS = [
-  {
-    Icon: DoorOpen,
-    title: "Show every shelf",
-    body: "Open the doors wide and step back.",
-    bg: colors.cta[100],
-    fg: colors.cta.DEFAULT,
-  },
-  {
-    Icon: Sun,
-    title: "Good light, labels out",
-    body: "Turn on a light and face labels out.",
-    bg: colors.accent[100],
-    fg: colors.accent[600],
-  },
-  {
-    Icon: Focus,
-    title: "One spot at a time",
-    body: "Your fridge, a pantry shelf, or your spice rack.",
-    bg: colors.accent2[100],
-    fg: colors.accent2[700],
-  },
+  { Icon: DoorOpen, title: "Show every shelf", body: "Open the doors wide and step back." },
+  { Icon: Sun, title: "Good light, labels out", body: "Turn on a light and face labels out." },
+  { Icon: Focus, title: "One spot at a time", body: "Your fridge, a pantry shelf, or your spice rack." },
 ];
 
 interface ScanErrorState {
@@ -87,6 +71,35 @@ export default function KitchenScanScreen() {
   const leftScreen = useRef(false); // ignore a scan result that arrives after the user backed out
 
   const outOfScans = quota?.remaining === 0;
+  const preview = usePreview();
+
+  // Development previews: reading, review (with the add sheet as "item"), and the error
+  useEffect(() => {
+    if (!preview) return;
+    setPhotoUri("");
+    if (preview === "progress") setStep("analyzing");
+    if (preview === "review" || preview === "item") {
+      setScanned([
+        { name: "Crème fraîche", quantity: 1, unit: "ct", category: "fridge", confidence: "guess" },
+        { name: "Leftover rice", quantity: 2, unit: "cup", category: "fridge", confidence: "guess" },
+        { name: "Eggs", quantity: 12, unit: "ct", category: "fridge", confidence: "sure" },
+        { name: "Cheddar", quantity: 8, unit: "oz", category: "fridge", confidence: "sure" },
+        { name: "Carrots", quantity: 1, unit: "bunch", category: "fridge", confidence: "sure" },
+        { name: "Dijon mustard", quantity: 1, unit: "ct", category: "fridge", confidence: "sure" },
+        { name: "Tortillas", quantity: 8, unit: "ct", category: "pantry", confidence: "sure" },
+      ]);
+      setStep("review");
+    }
+    if (preview === "error") {
+      setError({
+        title: "No food spotted",
+        body: "We couldn't find any food in that photo. Try a closer, well-lit shot. This didn't use up a scan.",
+        canRetry: false,
+        outOfScans: false,
+      });
+      setStep("error");
+    }
+  }, [preview]);
 
   useEffect(() => {
     leftScreen.current = false; // reset in case React re-runs this effect (it does in development)
@@ -219,75 +232,75 @@ export default function KitchenScanScreen() {
     router.back();
   }
 
+  const back = (
+    <View style={styles.topBar}>
+      <BackButton onPress={handleBack} />
+    </View>
+  );
+
   return (
     <View style={styles.container}>
-      <View style={styles.topBar}>
-        <Pressable onPress={handleBack} hitSlop={8} style={styles.backButton}>
-          <Text style={styles.backText}>← Back</Text>
-        </Pressable>
-      </View>
-
       {step === "pick" && (
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <Text style={styles.title}>Scan your kitchen</Text>
-
-          <Text style={styles.tipsLabel}>For the best results</Text>
-          <View style={styles.tips}>
-            {TIPS.map(({ Icon, title, body, bg, fg }) => (
-              <View key={title} style={[styles.tipCard, { backgroundColor: bg }]}>
-                <View style={[styles.tipIcon, { backgroundColor: colors.bg }]}>
-                  <Icon size={22} color={fg} />
+        <>
+          {back}
+          <ScrollView contentContainerStyle={styles.scroll}>
+            <View style={styles.heading}>
+              <Text style={[text.display, { color: role.ink }]} accessibilityRole="header">
+                Scan your kitchen
+              </Text>
+              <Text style={[text.body, { color: role.muted }]}>For the best results:</Text>
+            </View>
+            <View style={styles.tips}>
+              {TIPS.map(({ Icon, title, body }) => (
+                <View key={title} style={styles.tip}>
+                  <Icon size={26} strokeWidth={1.6} color={role.green} />
+                  <View style={styles.tipWords}>
+                    <Text style={[text.strong, { color: role.ink }]}>{title}</Text>
+                    <Text style={[text.small, { color: role.muted }]}>{body}</Text>
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.tipTitle}>{title}</Text>
-                  <Text style={styles.tipBody}>{body}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-
-          {quota?.remaining != null && (
-            <Text style={[styles.quota, outOfScans && styles.quotaOut]}>
-              {outOfScans
-                ? "You've used today's photo scans. You can scan again tomorrow."
-                : `${quota.remaining} of ${quota.limit} scans left today`}
-            </Text>
-          )}
-
-          <View style={styles.actions}>
+              ))}
+            </View>
+          </ScrollView>
+          <View style={styles.footer}>
+            {quota?.remaining != null && (
+              <Text style={[text.small, styles.quota]}>
+                {outOfScans
+                  ? "You've used today's photo scans. You can scan again tomorrow."
+                  : `${quota.remaining} of ${quota.limit} scans left today`}
+              </Text>
+            )}
             <Button title="Take a photo" onPress={() => handlePick("camera")} disabled={outOfScans} />
-            <Button
-              title="Choose from library"
-              variant="secondary"
-              onPress={() => handlePick("library")}
-              disabled={outOfScans}
-            />
+            <Button title="Choose from library" variant="secondary" onPress={() => handlePick("library")} disabled={outOfScans} />
           </View>
-        </ScrollView>
+        </>
       )}
 
-      {step === "analyzing" && photoUri && (
-        <ScanProgress photoUri={photoUri} finished={finished} />
+      {step === "analyzing" && photoUri !== null && (
+        <>
+          {back}
+          <ScanProgress photoUri={photoUri} finished={finished} />
+        </>
       )}
 
       {step === "review" && (
-        <ScanReview
-          scanned={scanned}
-          pantry={pantry}
-          saving={saving}
-          onSubmit={handleSave}
-        />
+        <ScanReview header={<View style={styles.reviewBack}><BackButton onPress={handleBack} /></View>} scanned={scanned} pantry={pantry} saving={saving} onSubmit={handleSave} />
       )}
 
       {step === "error" && error && (
-        <View style={styles.errorWrap}>
-          {photoUri && <Image source={{ uri: photoUri }} style={styles.errorPhoto} resizeMode="cover" />}
-          <Text style={styles.errorTitle}>{error.title}</Text>
-          <Text style={styles.errorBody}>{error.body}</Text>
-          <View style={styles.errorActions}>
-            {error.canRetry && photoBase64 && (
-              <Button title="Try again" onPress={() => runScan(photoBase64)} />
+        <>
+          {back}
+          <View style={styles.errorBody}>
+            {photoUri !== null && (
+              <Image source={{ uri: photoUri || undefined }} style={styles.errorPhoto} resizeMode="cover" accessibilityLabel="Your photo" />
             )}
+            <Text style={[text.title, styles.errorTitle]} accessibilityRole="header">
+              {error.title}
+            </Text>
+            <Text style={[text.body, styles.center, { color: role.muted }]}>{error.body}</Text>
+          </View>
+          <View style={styles.footer}>
+            {error.canRetry && photoBase64 && <Button title="Try again" onPress={() => runScan(photoBase64)} />}
             {error.outOfScans ? (
               <Button title="Back to kitchen" onPress={() => router.back()} />
             ) : (
@@ -298,118 +311,25 @@ export default function KitchenScanScreen() {
               />
             )}
           </View>
-        </View>
+        </>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  topBar: {
-    paddingTop: 60,
-    paddingHorizontal: layout.screenGutter,
-  },
-  backButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    alignSelf: "flex-start",
-  },
-  backText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.cta.DEFAULT,
-  },
-  scroll: {
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 40,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
-    marginTop: 8,
-  },
-  tipsLabel: {
-    ...typ.label,
-    color: colors.neutral[700],
-    marginTop: 24,
-    marginBottom: 10,
-  },
-  tips: {
-    gap: 10,
-  },
-  tipCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    borderRadius: radii.md,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-  },
-  tipIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tipTitle: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.text,
-  },
-  tipBody: {
-    ...typ.secondary,
-    color: colors.neutral[700],
-    marginTop: 2,
-  },
-  quota: {
-    ...typ.secondary,
-    color: colors.neutral[600],
-    textAlign: "center",
-    marginTop: 24,
-  },
-  quotaOut: {
-    color: colors.accent[700],
-  },
-  actions: {
-    gap: 8,
-    marginTop: 12,
-  },
-  errorWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-  },
-  errorPhoto: {
-    width: "50%",
-    aspectRatio: 3 / 4,
-    borderRadius: radii.lg,
-    marginBottom: 24,
-    opacity: 0.6,
-  },
-  errorTitle: {
-    ...typ.h4,
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  errorBody: {
-    ...typ.bodySm,
-    color: colors.neutral[600],
-    textAlign: "center",
-  },
-  errorActions: {
-    alignSelf: "stretch",
-    gap: 8,
-    marginTop: 24,
-  },
+  container: { flex: 1, backgroundColor: role.page },
+  topBar: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter, marginBottom: space[4] },
+  reviewBack: { paddingTop: layout.screenTop - space[2], marginBottom: -space[1] },
+  scroll: { paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
+  heading: { gap: space[2], marginTop: space[2], marginBottom: space[4] },
+  tips: { borderTopWidth: 1, borderTopColor: role.line },
+  tip: { minHeight: 84, flexDirection: "row", alignItems: "center", gap: space[4], borderBottomWidth: 1, borderBottomColor: role.line },
+  tipWords: { flex: 1, gap: 2, paddingVertical: space[3] },
+  quota: { color: role.muted, textAlign: "center", paddingBottom: space[1] },
+  footer: { paddingHorizontal: layout.screenGutter, paddingTop: space[3], paddingBottom: layout.footerBottom, gap: space[2] },
+  errorBody: { flex: 1, justifyContent: "center", alignItems: "center", gap: space[2], paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
+  errorPhoto: { width: 150, height: 200, borderRadius: radii.card, backgroundColor: role.track },
+  errorTitle: { color: role.ink, textAlign: "center", marginTop: space[6] },
+  center: { textAlign: "center" },
 });

@@ -69,7 +69,8 @@ export function ScanReview({
       unit: s.unit,
       category: s.category,
       status: s.confidence === "guess" ? "pending" : "kept",
-      checked: s.confidence !== "guess",
+      // Already in the kitchen: shown, but left unchecked so it isn't added twice by accident
+      checked: s.confidence !== "guess" && findPantryMatch(s.name, pantry) === undefined,
     }))
   );
   const preview = usePreview();
