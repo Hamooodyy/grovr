@@ -1,17 +1,10 @@
 import { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  Modal,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { colors, fonts, type as typ, radii, layout } from "../lib/theme";
-import { Chip } from "./Chip";
+import { StyleSheet, View } from "react-native";
+import { space } from "../lib/theme";
 import { Button } from "./Button";
+import { Chip } from "./Chip";
+import { Field } from "./Field";
+import { Sheet } from "./Sheet";
 
 const REASONS = [
   "Didn't like an ingredient",
@@ -55,97 +48,32 @@ export function DislikeReasonSheet({ recipeTitle, onDone }: DislikeReasonSheetPr
   const hasInput = selected.length > 0 || details.trim().length > 0;
 
   return (
-    <Modal visible={recipeTitle !== null} transparent animationType="slide">
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable style={styles.backdrop} onPress={() => onDone()} />
-        <View style={styles.content}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>What didn't work?</Text>
-          <View style={styles.chips}>
-            {REASONS.map((reason) => (
-              <Chip
-                key={reason}
-                label={reason}
-                selected={selected.includes(reason)}
-                onPress={() => toggle(reason)}
-              />
-            ))}
-          </View>
-          <TextInput
-            style={styles.input}
-            placeholder="Tell us more (e.g. 'no mushrooms')"
-            placeholderTextColor={colors.neutral[500]}
-            value={details}
-            onChangeText={setDetails}
-            maxLength={200}
-            returnKeyType="done"
-          />
-          <View style={styles.actions}>
-            <Button title="Submit" onPress={submit} disabled={!hasInput} />
-            <Button title="Skip" variant="secondary" onPress={() => onDone()} />
-          </View>
+    <Sheet visible={recipeTitle !== null} onClose={() => onDone()} title="What didn't work?">
+      <View style={styles.body}>
+        <View style={styles.chips}>
+          {REASONS.map((reason) => (
+            <Chip key={reason} label={reason} selected={selected.includes(reason)} onPress={() => toggle(reason)} />
+          ))}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        <Field
+          label="Tell us more"
+          placeholder="No mushrooms"
+          value={details}
+          onChangeText={setDetails}
+          maxLength={200}
+          returnKeyType="done"
+        />
+      </View>
+      <View style={styles.actions}>
+        <Button title="Submit" onPress={submit} disabled={!hasInput} />
+        <Button title="Skip" variant="quiet" onPress={() => onDone()} />
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  content: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingBottom: 40,
-    paddingHorizontal: layout.screenGutter,
-  },
-  handle: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.neutral[400],
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 14,
-  },
-  title: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 16,
-  },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 14,
-  },
-  input: {
-    minHeight: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 16,
-  },
-  actions: {
-    gap: 10,
-  },
+  body: { gap: 20 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+  actions: { gap: 10, marginTop: 20 },
 });
