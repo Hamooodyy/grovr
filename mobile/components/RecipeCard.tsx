@@ -28,6 +28,8 @@ interface RecipeCardProps {
   /** The control at the end of the tally line (Let's cook, or a chevron) */
   footer?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** The tally line is only as tall as its text (chat rows end in a chevron, not a button) */
+  dense?: boolean;
 }
 
 /** Between facts on one line: a middle dot with a little extra room either side */
@@ -35,7 +37,7 @@ export const DOT = "\u00a0 · \u00a0";
 
 /** "35 min · Easy · 2 servings" */
 export function recipeFacts(recipe: RecipeCardRecipe): string {
-  return [recipe.cookTime, recipe.difficulty, `${recipe.servings} servings`].join(DOT);
+  return [recipe.cookTime, recipe.difficulty, `${recipe.servings} serving${recipe.servings === 1 ? "" : "s"}`].join(DOT);
 }
 
 /** "Have 7 of 9", or "Have all 8" */
@@ -43,7 +45,7 @@ export function haveWords(have: number, total: number): string {
   return have === total ? `Have all ${total}` : `Have ${have} of ${total}`;
 }
 
-export function RecipeCard({ recipe, pantry, onPress, action, footer, style }: RecipeCardProps) {
+export function RecipeCard({ recipe, pantry, onPress, action, footer, style, dense }: RecipeCardProps) {
   const total = recipe.ingredients.length;
   const { inKitchen } = countKitchenMatches(recipe.ingredients, pantry);
   const why = expiringReason(recipe.ingredients, pantry);
@@ -61,7 +63,7 @@ export function RecipeCard({ recipe, pantry, onPress, action, footer, style }: R
         <Text style={[text.heading, { color: role.ink }]}>{recipe.title}</Text>
         <Text style={[text.small, styles.facts]}>{recipeFacts(recipe)}</Text>
       </Pressable>
-      <View style={styles.tallyLine}>
+      <View style={[styles.tallyLine, dense && { minHeight: 24 }]}>
         <View style={styles.count}>
           <Tally have={inKitchen} total={total} />
           <Text style={[text.smallStrong, { color: all ? role.sage : role.ink }]} numberOfLines={1}>

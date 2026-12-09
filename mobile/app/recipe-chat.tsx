@@ -1,19 +1,10 @@
-import { useAuth } from "@clerk/expo";
+import { useAuth, useUser } from "@clerk/expo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { ArrowUp, RotateCcw } from "lucide-react-native";
+import { RotateCcw } from "lucide-react-native";
 import {
   ApiError,
   getChatQuota,
@@ -23,11 +14,18 @@ import {
   type ChatTurn,
   type PantryItemResponse,
 } from "../lib/api";
-import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
+import { layout, role, space, text } from "../lib/theme";
 import { TypingIndicator } from "../components/chat/TypingIndicator";
 import { RevealText } from "../components/chat/RevealText";
 import { ChatRecipeCard } from "../components/chat/ChatRecipeCard";
 import { GrovrAvatar } from "../components/GrovrAvatar";
+import { BackButton } from "../components/BackButton";
+import { Button } from "../components/Button";
+import { Chip } from "../components/Chip";
+import { GrovrLogo } from "../components/GrovrLogo";
+import { LOGO_SIZE } from "../components/LogoScreen";
+import { ChatInput, ChatTiles, OpeningBubble, UserBubble, type TileItem } from "../components/chat/ChatParts";
+import { usePreview } from "../lib/dev-preview";
 
 /**
  * Recipe chat ("Ask Grovr"): the user asks in plain language and gets a
@@ -35,11 +33,8 @@ import { GrovrAvatar } from "../components/GrovrAvatar";
  * The conversation lives only on this screen; it starts fresh each time.
  */
 
-const GENERAL_SUGGESTIONS = [
-  "Something under 20 minutes",
-  "Surprise me with something new",
-  "Dinner for a crowd",
-];
+// Sent as written, at once
+const SUGGESTIONS = ["Under 20 minutes", "Surprise me", "Dinner for a crowd"];
 
 // One-tap refinements shown above the text box after a reply with recipes
 const FOLLOW_UPS: Array<{ label: string; message: string }> = [
@@ -54,23 +49,81 @@ const CARD_GAP_MS = 110; // cards arrive one after another
 
 type Status = "idle" | "sending" | "error" | "limit";
 
-/** Items to use up, most urgent first: "spinach", "chicken breast" */
-function expiringNames(pantry: PantryItemResponse[]): string[] {
+/** Food to use up, soonest first, as tiles: "Spinach" over "Today" */
+function expiringTiles(pantry: PantryItemResponse[]): TileItem[] {
+  const days = (p: PantryItemResponse) =>
+    p.estimatedExpiry ? Math.round((new Date(p.estimatedExpiry).getTime() - Date.now()) / 86400000) : null;
   return pantry
     .filter((p) => p.status === "urgent" || p.status === "use_soon")
-    .sort((a, b) => (a.status === "urgent" ? 0 : 1) - (b.status === "urgent" ? 0 : 1))
-    .map((p) => p.name);
+    .sort((a, b) => (days(a) ?? (a.status === "urgent" ? 0 : 99)) - (days(b) ?? (b.status === "urgent" ? 0 : 99)))
+    .slice(0, 4)
+    .map((p) => {
+      const d = days(p);
+      return {
+        key: String(p.id),
+        name: p.name.charAt(0).toUpperCase() + p.name.slice(1),
+        detail: d === null ? (p.status === "urgent" ? "Use today" : "Use soon") : d <= 0 ? "Today" : `${d} day${d === 1 ? "" : "s"}`,
+      };
+    });
 }
+
+/** "Use spinach and chicken thighs" */
+function useMessage(names: string[]): string {
+  if (names.length === 0) return "";
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  return `Use ${list}`;
+}
+
+// Development previews only
+const SAMPLE_REPLY: ChatTurn[] = [
+  { role: "user", content: "Something with spinach" },
+  {
+    role: "assistant",
+    content: "Three ways to use it tonight. The omelette is quickest, and you have everything for it.",
+    recipes: [
+      ["Spinach and feta omelette", "15 min", 1, 6, 6],
+      ["Lemon chicken with wilted spinach", "35 min", 2, 9, 7],
+      ["Spinach and white bean soup", "25 min", 4, 8, 6],
+    ].map(([title, cookTime, servings, total, have]) => ({
+      title: title as string,
+      description: "",
+      cookTime: cookTime as string,
+      difficulty: "Easy",
+      servings: servings as number,
+      ingredients: Array.from({ length: total as number }, (_, i) => ({
+        name: `Ingredient ${i + 1}`,
+        quantity: "1",
+        unit: "ct",
+        inPantry: i < (have as number),
+      })),
+    })),
+  },
+];
 
 export default function RecipeChatScreen() {
   const router = useRouter();
   const { getToken } = useAuth();
+  const { user } = useUser();
+  const preview = usePreview();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
-  const [draft, setDraft] = useState("");
+  // The message box: typing takes over from the tiles
+  const [typed, setTyped] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const [status, setStatus] = useState<Status>("idle");
+
+  // Development previews: a reply with recipes, or the daily limit
+  useEffect(() => {
+    if (preview === "reply") {
+      setTurns(SAMPLE_REPLY);
+      setStatus("idle");
+    } else if (preview === "limit") {
+      setTurns([{ role: "user", content: "Dinner for a crowd" }]);
+      setStatus("limit");
+    }
+  }, [preview]);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [pantry, setPantry] = useState<PantryItemResponse[]>([]);
   const [pantryLoaded, setPantryLoaded] = useState(false);
@@ -89,7 +142,7 @@ export default function RecipeChatScreen() {
         if (!token) return;
         const [quota, pantryData] = await Promise.all([getChatQuota(token), getPantryItems(token)]);
         setRemaining(quota.remaining);
-        if (quota.remaining === 0) setStatus("limit");
+        if (quota.remaining === 0 && !preview) setStatus("limit");
         setPantry(pantryData.items);
       } catch {
         /* the chat still works without these; the server enforces the limit */
@@ -100,17 +153,27 @@ export default function RecipeChatScreen() {
     return () => hapticTimers.current.forEach(clearTimeout);
   }, []);
 
-  const expiring = useMemo(() => expiringNames(pantry), [pantry]);
-  const suggestions = useMemo(
-    () => [expiring[0] ? `Something with ${expiring[0]}` : "Use what's expiring", ...GENERAL_SUGGESTIONS],
-    [expiring]
-  );
+  const tiles = useMemo(() => expiringTiles(pantry), [pantry]);
+  const firstName = user?.firstName ?? "";
+  const hi = firstName ? `Hi ${firstName}. ` : "";
   const greeting =
-    expiring.length >= 2
-      ? `You've got ${expiring[0]} and ${expiring[1]} to use up.`
-      : expiring.length === 1
-      ? `You've got ${expiring[0]} to use up.`
-      : "What are you in the mood for?";
+    tiles.length > 0 ? `${hi}You've got some food to use up. What should we cook with?` : `${hi}What are you in the mood for?`;
+  const draft =
+    typed ??
+    useMessage(
+      tiles
+        .filter((t) => picked.includes(t.key))
+        .map((t) => (t.name === t.name.toLowerCase() ? t.name : t.name.charAt(0).toLowerCase() + t.name.slice(1)))
+    );
+
+  function setDraft(value: string) {
+    setTyped(value);
+  }
+
+  function toggleTile(key: string) {
+    setTyped(null);
+    setPicked((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  }
 
   async function send(conversation: ChatTurn[]) {
     setStatus("sending");
@@ -143,14 +206,16 @@ export default function RecipeChatScreen() {
     Haptics.selectionAsync();
     const conversation: ChatTurn[] = [...turns, { role: "user", content }];
     setTurns(conversation);
-    setDraft("");
+    setTyped(null);
+    setPicked([]);
     send(conversation);
   }
 
   function handleNewChat() {
     hapticTimers.current.forEach(clearTimeout);
     setTurns([]);
-    setDraft("");
+    setTyped(null);
+    setPicked([]);
     setNewestReply(-1);
     turnY.current = {};
     if (status !== "limit") setStatus("idle");
@@ -182,52 +247,39 @@ export default function RecipeChatScreen() {
     status === "idle" && lastTurn?.role === "assistant" && (lastTurn.recipes?.length ?? 0) > 0;
   const canSend = draft.trim().length > 0 && status !== "sending" && status !== "limit";
 
+  const opening = turns.length === 0;
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.topButton}>
-          <Text style={styles.linkText}>← Back</Text>
-        </Pressable>
-        {turns.length > 0 && (
-          <Pressable onPress={handleNewChat} hitSlop={8} style={[styles.topButton, styles.newChat]}>
-            <RotateCcw size={15} color={colors.cta.DEFAULT} />
-            <Text style={styles.linkText}>New chat</Text>
-          </Pressable>
+        <BackButton onPress={() => router.back()} />
+        {!opening && (
+          <Button
+            title="New chat"
+            variant="secondary"
+            compact
+            icon={<RotateCcw size={16} strokeWidth={1.8} color={role.ink} />}
+            onPress={handleNewChat}
+          />
         )}
       </View>
 
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, opening && styles.openingScroll]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {turns.length === 0 ? (
+        {opening ? (
           pantryLoaded && (
-            <Animated.View entering={FadeIn.duration(300)}>
-              <Text style={styles.title}>{greeting}</Text>
-              <Text style={styles.lead}>
-                {expiring.length > 0
-                  ? "Want some ideas? Or ask for anything: a craving, a time limit, an ingredient."
-                  : "Ask for anything: an ingredient, a craving, a time limit. I know what's in your kitchen."}
-              </Text>
-              <View style={styles.suggestions}>
-                {suggestions.map((s, i) => (
-                  <Animated.View key={s} entering={FadeIn.delay(100 + i * 60).duration(250)}>
-                    <Pressable
-                      onPress={() => handleSend(s)}
-                      disabled={status === "limit"}
-                      style={({ pressed }) => [styles.suggestion, pressed && { opacity: 0.7 }]}
-                    >
-                      <Text style={styles.suggestionText}>{s}</Text>
-                    </Pressable>
-                  </Animated.View>
-                ))}
+            <View style={styles.opening}>
+              {/* The full logo at 112, its shelves filling once */}
+              <View style={styles.logo}>
+                <GrovrLogo size={LOGO_SIZE} animate="once" />
               </View>
-            </Animated.View>
+              <OpeningBubble message={greeting} />
+              <ChatTiles items={tiles} picked={picked} onToggle={toggleTile} />
+            </View>
           )
         ) : (
           turns.map((turn, i) =>
@@ -236,37 +288,34 @@ export default function RecipeChatScreen() {
                 key={i}
                 entering={FadeIn.duration(200)}
                 onLayout={(e) => (turnY.current[i] = e.nativeEvent.layout.y)}
-                style={styles.userBubble}
               >
-                <Text style={styles.userText}>{turn.content}</Text>
+                <UserBubble>{turn.content}</UserBubble>
               </Animated.View>
             ) : (
-              <View
-                key={i}
-                style={styles.reply}
-                onLayout={i === newestReply ? onReplyLayout : undefined}
-              >
-                <GrovrLabel />
+              <View key={i} style={styles.reply} onLayout={i === newestReply ? onReplyLayout : undefined}>
+                <GrovrAvatar />
                 {turn.content ? (
                   <RevealText
                     text={turn.content}
-                    style={styles.replyText}
+                    style={{ ...text.body, color: role.ink }}
                     animate={i === newestReply}
                     onDone={() => onReplyRevealed(turn.recipes?.length ?? 0)}
                   />
                 ) : null}
-                <View style={styles.cards}>
-                  {turn.recipes?.map((recipe, r) => (
-                    <ChatRecipeCard
-                      key={recipe.title}
-                      recipe={recipe}
-                      pantry={pantry}
-                      animate={i === newestReply}
-                      delay={500 + r * CARD_GAP_MS}
-                      onPress={() => openRecipe(recipe)}
-                    />
-                  ))}
-                </View>
+                {(turn.recipes?.length ?? 0) > 0 && (
+                  <View style={styles.recipes}>
+                    {turn.recipes?.map((recipe, r) => (
+                      <ChatRecipeCard
+                        key={recipe.title}
+                        recipe={recipe}
+                        pantry={pantry}
+                        animate={i === newestReply}
+                        delay={500 + r * CARD_GAP_MS}
+                        onPress={() => openRecipe(recipe)}
+                      />
+                    ))}
+                  </View>
+                )}
               </View>
             )
           )
@@ -274,32 +323,37 @@ export default function RecipeChatScreen() {
 
         {status === "sending" && (
           <Animated.View entering={FadeIn.duration(200)} style={styles.reply}>
-            <GrovrLabel />
+            <GrovrAvatar />
             <TypingIndicator />
           </Animated.View>
         )}
         {status === "error" && (
           <Animated.View entering={FadeIn.duration(200)} style={styles.reply}>
-            <GrovrLabel />
-            <Text style={styles.replyText}>That didn't go through.</Text>
-            <Pressable onPress={() => send(turns)} hitSlop={8}>
-              <Text style={styles.retry}>Try again</Text>
-            </Pressable>
+            <GrovrAvatar />
+            <Text style={[text.body, { color: role.ink }]}>That didn't go through.</Text>
+            <Button title="Try again" variant="secondary" compact onPress={() => send(turns)} style={styles.retry} />
           </Animated.View>
         )}
         {status === "limit" && (
           <Animated.View entering={FadeIn.duration(200)} style={styles.reply}>
-            <GrovrLabel />
-            <Text style={styles.replyText}>
+            <GrovrAvatar />
+            <Text style={[text.body, { color: role.ink }]}>
               That's all the recipe chat for today. Come back tomorrow and we'll pick up from there.
             </Text>
           </Animated.View>
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, showFollowUps && styles.footerRule]}>
+        {opening && status !== "limit" && (
+          <View style={styles.suggestions}>
+            {SUGGESTIONS.map((s) => (
+              <Button key={s} title={s} variant="secondary" compact onPress={() => handleSend(s)} />
+            ))}
+          </View>
+        )}
         {showFollowUps && (
-          <Animated.View entering={FadeIn.delay(400).duration(250)}>
+          <Animated.View entering={FadeIn.delay(400).duration(250)} style={styles.followUpsWrap}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -307,208 +361,51 @@ export default function RecipeChatScreen() {
               keyboardShouldPersistTaps="handled"
             >
               {FOLLOW_UPS.map((f) => (
-                <Pressable
-                  key={f.label}
-                  onPress={() => handleSend(f.message)}
-                  style={({ pressed }) => [styles.followUp, pressed && { opacity: 0.7 }]}
-                >
-                  <Text style={styles.followUpText}>{f.label}</Text>
-                </Pressable>
+                <Chip key={f.label} label={f.label} onPress={() => handleSend(f.message)} />
               ))}
             </ScrollView>
           </Animated.View>
         )}
         {remaining !== null && remaining > 0 && remaining <= LOW_REMAINING && (
-          <Text style={styles.footnote}>
+          <Text style={[text.small, styles.center, { color: role.muted }]}>
             {remaining} message{remaining === 1 ? "" : "s"} left today
           </Text>
         )}
-        <View style={styles.inputRow}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={status === "limit" ? "Come back tomorrow" : "Ask Grovr..."}
-            placeholderTextColor={colors.neutral[500]}
-            style={styles.input}
-            multiline
-            maxLength={500}
-            editable={status !== "limit"}
-            onSubmitEditing={() => handleSend(draft)}
-            submitBehavior="submit"
-            returnKeyType="send"
-          />
-          <Pressable
-            onPress={() => handleSend(draft)}
-            disabled={!canSend}
-            style={[styles.sendButton, !canSend && styles.sendDisabled]}
-            accessibilityLabel="Send"
-          >
-            <ArrowUp size={20} color={colors.bg} strokeWidth={2.5} />
-          </Pressable>
-        </View>
-        <Text style={styles.footnote}>AI can make mistakes. Check labels for allergies.</Text>
+        <ChatInput
+          value={draft}
+          onChangeText={setDraft}
+          onSend={() => handleSend(draft)}
+          placeholder={status === "limit" ? "Come back tomorrow" : "Ask Grovr"}
+          editable={status !== "limit"}
+          canSend={canSend}
+        />
       </View>
     </KeyboardAvoidingView>
   );
 }
 
-function GrovrLabel() {
-  return <GrovrAvatar />;
-}
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
+  container: { flex: 1, backgroundColor: role.page },
+  center: { textAlign: "center" },
   topBar: {
-    paddingTop: 60,
+    paddingTop: layout.screenTop - space[2],
     paddingHorizontal: layout.screenGutter,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  topButton: {
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  newChat: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  linkText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.cta.DEFAULT,
-  },
-  scroll: {
-    paddingHorizontal: layout.screenGutter,
-    paddingTop: 8,
-    paddingBottom: 24,
-    flexGrow: 1,
-  },
-  title: {
-    ...typ.h2,
-    color: colors.text,
-    marginTop: 8,
-  },
-  lead: {
-    ...typ.bodySm,
-    color: colors.neutral[600],
-    marginTop: 8,
-  },
-  suggestions: {
-    marginTop: 24,
-    gap: 10,
-    alignItems: "flex-start",
-  },
-  suggestion: {
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    backgroundColor: colors.cta[100],
-  },
-  suggestionText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.cta.DEFAULT,
-  },
-  userBubble: {
-    alignSelf: "flex-end",
-    maxWidth: "82%",
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: 20,
-    borderBottomRightRadius: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 15,
-    marginTop: 6,
-    marginBottom: 18,
-  },
-  userText: {
-    ...typ.bodySm,
-    color: colors.bg,
-  },
-  reply: {
-    marginBottom: 22,
-  },
-  replyText: {
-    ...typ.body,
-    color: colors.text,
-  },
-  cards: {
-    marginTop: 12,
-  },
-  retry: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    color: colors.cta.DEFAULT,
-    marginTop: 8,
-  },
-  footer: {
-    paddingHorizontal: layout.screenGutter,
-    paddingTop: 10,
-    paddingBottom: 30,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-    backgroundColor: colors.bg,
-    gap: 8,
-  },
-  followUps: {
-    gap: 8,
-    paddingRight: 8,
-  },
-  followUp: {
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    backgroundColor: colors.bg,
-  },
-  followUpText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.cta.DEFAULT,
-  },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
-  },
-  input: {
-    flex: 1,
-    minHeight: 46,
-    maxHeight: 120,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: 23,
-    paddingHorizontal: 16,
-    paddingTop: 13,
-    paddingBottom: 13,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-  },
-  sendButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colors.cta.DEFAULT,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sendDisabled: {
-    opacity: 0.4,
-  },
-  footnote: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.neutral[600],
-    textAlign: "center",
-  },
+  // 16 under the top bar, then the 20 between messages
+  scroll: { paddingHorizontal: layout.screenGutter, paddingTop: space[4] + 20, paddingBottom: space[6], gap: 20, flexGrow: 1 },
+  openingScroll: { paddingTop: space[4] },
+  opening: { gap: space[3] },
+  // 176 from the top of the screen, as on every logo screen
+  logo: { alignItems: "center", marginTop: 60, marginBottom: space[3] },
+  reply: { gap: space[2] },
+  recipes: { borderTopWidth: 1, borderTopColor: role.line, marginTop: space[2] },
+  retry: { alignSelf: "flex-start" },
+  footer: { paddingHorizontal: layout.screenGutter, paddingTop: space[3], paddingBottom: layout.footerBottom, gap: space[3] },
+  footerRule: { borderTopWidth: 1, borderTopColor: role.line },
+  suggestions: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginBottom: space[1] },
+  followUpsWrap: { marginRight: -layout.screenGutter },
+  followUps: { gap: space[2], paddingRight: layout.screenGutter },
 });
