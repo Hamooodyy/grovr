@@ -1,23 +1,10 @@
 import { useAuth } from "@clerk/expo";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Picker } from "@react-native-picker/picker";
 import * as Haptics from "expo-haptics";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  SectionList,
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Platform,
-  KeyboardAvoidingView,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, SectionList, StyleSheet, Text, View } from "react-native";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
-import { ShoppingCart, Check } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 import {
   getShoppingList,
   addToShoppingList,
@@ -27,8 +14,33 @@ import {
   clearCheckedItems,
   type ShoppingListItem,
 } from "../../lib/api";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { layout, role, space, text } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { CheckRow } from "../../components/CheckRow";
+import { Field } from "../../components/Field";
+import { Sheet } from "../../components/Sheet";
+import { WheelPicker } from "../../components/WheelPicker";
+import { useCookingBarSpace } from "../../components/ContinueCookingBar";
+import { usePreview } from "../../lib/dev-preview";
+
+// Development previews only: the list in the design
+const SAMPLE: ShoppingListItem[] = [
+  ["Milk", "0.5", "gallon", true, null],
+  ["Olive oil", "1", "ct", false, null],
+  ["Bananas", "1", "bunch", false, null],
+  ["Lemons", "2", "ct", true, "Lemon chicken with wilted spinach"],
+  ["Chicken stock", "1", "cup", true, "Lemon chicken with wilted spinach"],
+  ["Cremini mushrooms", "8", "oz", false, "Mushroom and thyme pasta"],
+  ["Fresh thyme", "1", "bunch", false, "Mushroom and thyme pasta"],
+].map(([name, quantity, unit, checked, recipeTitle], i) => ({
+  id: -1 - i,
+  name: name as string,
+  quantity: quantity as string,
+  unit: unit as string,
+  checked: checked as boolean,
+  recipeTitle: recipeTitle as string | null,
+  createdAt: "",
+}));
 import { Toast } from "../../components/Toast";
 
 const QUANTITIES = [
@@ -64,13 +76,27 @@ export default function ShopScreen() {
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
+  const barSpace = useCookingBarSpace();
+  const preview = usePreview();
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
 
   const fetchItems = useCallback(async () => {
     try {
       const token = await getTokenRef.current();
       if (!token) return;
       const data = await getShoppingList(token);
-      setItems(data.items);
+      const p = previewRef.current;
+      if (!p) {
+        setItems(data.items);
+        return;
+      }
+      // Development previews: the design's list, empty, and each sheet
+      setItems(p === "empty" ? [] : SAMPLE);
+      setShowAdd(p === "add");
+      if (p === "extra") openBoughtExtra(SAMPLE[4]);
+      else setExtraItem(null);
+      setDoneSection(p === "done" ? { items: SAMPLE.slice(3, 5), isRecipe: true } : null);
     } catch { /* ignore */ } finally {
       setLoading(false);
     }
@@ -79,7 +105,7 @@ export default function ShopScreen() {
   useFocusEffect(
     useCallback(() => {
       if (sessionId) fetchItems();
-    }, [fetchItems, sessionId])
+    }, [fetchItems, sessionId, preview])
   );
 
   const CATEGORY_LABELS: Record<string, string> = {
@@ -287,285 +313,178 @@ export default function ShopScreen() {
 
   function renderLeftActions(item: ShoppingListItem) {
     return (
-      <Pressable style={styles.swipeAction} onPress={() => handleDelete(item)}>
-        <Text style={styles.swipeActionText}>Remove</Text>
+      <Pressable style={styles.swipeAction} onPress={() => handleDelete(item)} accessibilityRole="button">
+        <Text style={[text.strong, { color: role.page }]}>Remove</Text>
       </Pressable>
     );
   }
 
   function renderItem({ item }: { item: ShoppingListItem }) {
-    const qty =
-      item.quantity && item.unit
-        ? `${item.quantity} ${item.unit} `
-        : item.quantity
-        ? `${item.quantity} `
-        : "";
-
+    const amount =
+      item.quantity && item.unit ? `${item.quantity} ${item.unit}` : item.quantity ? item.quantity : undefined;
     return (
-      <Swipeable
-        renderLeftActions={() => renderLeftActions(item)}
-        overshootLeft={false}
-      >
-        <Pressable style={styles.itemRow} onPress={() => handleToggle(item)}>
-          <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>
-            {item.checked && <Text style={styles.checkmark}>✓</Text>}
-          </View>
-          <Text
-            style={[styles.itemLabel, item.checked && styles.itemLabelChecked]}
-            numberOfLines={1}
-          >
-            {qty}{item.name}
-          </Text>
-          {item.checked && (
-            <Pressable
-              onPress={() => openBoughtExtra(item)}
-              hitSlop={8}
-              style={styles.addMoreBtn}
-            >
-              <Text style={styles.addMoreText}>add more</Text>
-            </Pressable>
-          )}
-        </Pressable>
+      <Swipeable renderLeftActions={() => renderLeftActions(item)} overshootLeft={false}>
+        <CheckRow
+          label={item.name.charAt(0).toUpperCase() + item.name.slice(1)}
+          amount={amount}
+          checked={item.checked}
+          onToggle={() => handleToggle(item)}
+          trail={<Button title="Add more" variant="secondary" small onPress={() => openBoughtExtra(item)} />}
+        />
       </Swipeable>
     );
   }
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={colors.cta.DEFAULT} />
+      <View style={[styles.container, styles.loading]}>
+        <ActivityIndicator size="large" color={role.green} />
       </View>
     );
   }
 
+  const wheels = (qty: number, setQty: (q: number) => void, unit: string, setUnit: (u: string) => void) => (
+    <View style={styles.wheels}>
+      <View style={styles.wheelCol}>
+        <Text style={[text.smallStrong, { color: role.ink }]}>Quantity</Text>
+        <WheelPicker label="Quantity" values={QUANTITIES} selected={qty} onChange={setQty} />
+      </View>
+      <View style={styles.wheelCol}>
+        <Text style={[text.smallStrong, { color: role.ink }]}>Unit</Text>
+        <WheelPicker label="Unit" values={UNITS} selected={unit} onChange={setUnit} />
+      </View>
+    </View>
+  );
+
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.summary}>
-            {totalCount === 0
-              ? "Nothing here yet."
-              : `${checkedCount} of ${totalCount} checked`}
-          </Text>
-        </View>
-        <Pressable
-          style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.7 }]}
-          onPress={() => { setNewName(""); setPickerQty(1); setPickerUnit("ct"); setShowAdd(true); }}
-        >
-          <Text style={styles.addBtnText}>+ Add</Text>
-        </Pressable>
+        <Text style={[text.title, styles.title]} accessibilityRole="header">
+          My list
+        </Text>
+        <Button
+          title="Add"
+          compact
+          icon={<Plus size={18} strokeWidth={2} color={role.page} />}
+          onPress={() => {
+            setNewName("");
+            setPickerQty(1);
+            setPickerUnit("ct");
+            setShowAdd(true);
+          }}
+        />
       </View>
 
-      {/* Add item modal */}
-      <Modal visible={showAdd} transparent animationType="slide">
-        <KeyboardAvoidingView
-          style={styles.sheetOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <Pressable style={styles.sheetBackdrop} onPress={() => setShowAdd(false)} />
-          <View style={styles.sheetContent}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Add to list</Text>
-            <TextInput
-              style={styles.sheetInput}
-              placeholder="Item name (e.g. milk)"
-              placeholderTextColor={colors.neutral[500]}
-              value={newName}
-              onChangeText={setNewName}
-              autoFocus
-            />
-            <View style={styles.pickerRow}>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Qty</Text>
-                <Picker
-                  selectedValue={pickerQty}
-                  onValueChange={setPickerQty}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {QUANTITIES.map((q) => (
-                    <Picker.Item key={q} label={String(q)} value={q} />
-                  ))}
-                </Picker>
-              </View>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Unit</Text>
-                <Picker
-                  selectedValue={pickerUnit}
-                  onValueChange={setPickerUnit}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {UNITS.map((u) => (
-                    <Picker.Item key={u} label={u} value={u} />
-                  ))}
-                </Picker>
-              </View>
-            </View>
-            <View style={styles.sheetActions}>
-              <Button title={adding ? "Adding..." : "Add item"} onPress={handleAdd} disabled={adding || !newName.trim()} />
-              <Button title="Cancel" variant="secondary" onPress={() => setShowAdd(false)} />
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
       {items.length === 0 ? (
-        <View style={styles.center}>
-          <View style={styles.emptyCircle}>
-            <ShoppingCart size={32} strokeWidth={2.75} color={colors.neutral[600]} />
-          </View>
-          <Text style={styles.emptyTitle}>Your list is empty</Text>
-          <Text style={styles.emptyBody}>
-            Add items or pull missing ingredients from a recipe.
-          </Text>
-          <Button
-            title="Browse recipes"
-            variant="secondary"
-            onPress={() => router.push("/(tabs)/recipes")}
-            style={{ marginTop: 16 }}
-          />
+        <View style={[styles.empty, { paddingBottom: space[12] + space[6] + barSpace }]}>
+          <Text style={[text.heading, { color: role.ink }]}>Your list is empty</Text>
+          <Text style={[text.body, { color: role.muted }]}>Add items or pull missing ingredients from a recipe.</Text>
+          <Button title="Browse recipes" onPress={() => router.push("/(tabs)/recipes")} style={styles.emptyButton} />
         </View>
       ) : (
-        <>
-          <SectionList
-            sections={sections}
-            keyExtractor={(item) => String(item.id)}
-            renderItem={renderItem}
-            stickySectionHeadersEnabled={false}
-            renderSectionHeader={({ section }) => {
-              const allChecked =
-                section.data.length > 0 &&
-                section.data.every((i) => i.checked);
-              const isRecipe = section.isRecipe;
-              return (
-                <View style={styles.sectionHeader}>
-                  <Text style={[styles.sectionLabel, { flex: 1 }]}>{section.title.toUpperCase()}</Text>
-                  {allChecked && (
-                    <Pressable
-                      style={styles.cookedBtn}
-                      onPress={() => handleSectionComplete(section.title, isRecipe)}
-                    >
-                      <Check size={14} strokeWidth={2.75} color={colors.bg} />
-                      <Text style={styles.cookedBtnText}>
-                        {isRecipe ? "All done" : "Add to kitchen"}
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            }}
-            contentContainerStyle={styles.listContent}
-          />
-          {checkedCount > 0 && (
-            <View style={styles.footer}>
-              <Button
-                title={`Clear ${checkedCount} checked`}
-                variant="secondary"
-                onPress={handleClearChecked}
-              />
-            </View>
-          )}
-        </>
+        <SectionList
+          sections={sections}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderItem}
+          stickySectionHeadersEnabled={false}
+          renderSectionHeader={({ section }) => {
+            const allChecked = section.data.length > 0 && section.data.every((i) => i.checked);
+            return (
+              <View style={styles.sectionHeader}>
+                <Text style={[text.heading, styles.sectionTitle]} accessibilityRole="header">
+                  {section.title}
+                </Text>
+                {allChecked && (
+                  <Button
+                    title={section.isRecipe ? "All done" : "Add to kitchen"}
+                    compact
+                    icon={<Check size={18} strokeWidth={2} color={role.page} />}
+                    onPress={() => handleSectionComplete(section.title, section.isRecipe)}
+                  />
+                )}
+              </View>
+            );
+          }}
+          renderSectionFooter={() => <View style={styles.sectionGap} />}
+          ListFooterComponent={
+            checkedCount > 0 ? (
+              <Button title={`Clear ${checkedCount} checked`} variant="secondary" onPress={handleClearChecked} />
+            ) : null
+          }
+          contentContainerStyle={[styles.listContent, { paddingBottom: space[12] + barSpace }]}
+        />
       )}
 
-      {/* Bought extra modal */}
-      <Modal visible={extraItem !== null} transparent animationType="slide">
-        <KeyboardAvoidingView
-          style={styles.sheetOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <Pressable style={styles.sheetBackdrop} onPress={() => setExtraItem(null)} />
-          <View style={styles.sheetContent}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>
-              How much {extraItem?.name} do you need?
-            </Text>
-            {extraItem?.recipeTitle ? (
-              <Text style={styles.sheetNote}>
-                Recipe calls for {extraItem?.quantity ?? "?"} {extraItem?.unit ?? ""}. Any extra will be added to your kitchen.
-              </Text>
-            ) : null}
-            <View style={styles.pickerRow}>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Qty</Text>
-                <Picker
-                  selectedValue={boughtQty}
-                  onValueChange={setBoughtQty}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {QUANTITIES.map((q) => (
-                    <Picker.Item key={q} label={String(q)} value={q} />
-                  ))}
-                </Picker>
-              </View>
-              <View style={styles.pickerCol}>
-                <Text style={styles.pickerLabel}>Unit</Text>
-                <Picker
-                  selectedValue={boughtUnit}
-                  onValueChange={setBoughtUnit}
-                  style={styles.picker}
-                  itemStyle={styles.pickerItem}
-                >
-                  {UNITS.map((u) => (
-                    <Picker.Item key={u} label={u} value={u} />
-                  ))}
-                </Picker>
-              </View>
-            </View>
-            <View style={styles.sheetActions}>
-              <Button title="Save" onPress={handleBoughtExtra} />
-              <Button title="Cancel" variant="secondary" onPress={() => setExtraItem(null)} />
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* All done modal */}
-      <Modal visible={doneSection !== null} transparent animationType="slide">
-        <View style={styles.sheetOverlay}>
-          <Pressable style={styles.sheetBackdrop} onPress={() => setDoneSection(null)} />
-          <View style={styles.sheetContent}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>All done!</Text>
-            <Text style={styles.sheetNote}>
-              {doneSection?.isRecipe
-                ? "Did you already cook this, or just stocking up?"
-                : "Add these to your kitchen?"}
-            </Text>
-            <View style={styles.sheetActions}>
-              {doneSection?.isRecipe ? (
-                <>
-                  <Button
-                    title="Just bought"
-                    onPress={() => {
-                      if (doneSection) addItemsToKitchenAndClear(doneSection.items);
-                      setDoneSection(null);
-                    }}
-                  />
-                  <Button
-                    title="Bought and cooked"
-                    variant="secondary"
-                    onPress={() => {
-                      if (doneSection) handleBoughtAndCooked(doneSection.items);
-                      setDoneSection(null);
-                    }}
-                  />
-                </>
-              ) : (
-                <Button
-                  title="Add to kitchen"
-                  onPress={() => {
-                    if (doneSection) addItemsToKitchenAndClear(doneSection.items);
-                    setDoneSection(null);
-                  }}
-                />
-              )}
-            </View>
-          </View>
+      {/* Add item */}
+      <Sheet visible={showAdd} onClose={() => setShowAdd(false)} title="Add to list">
+        <View style={styles.sheetBody}>
+          <Field label="Item name" placeholder="Milk" value={newName} onChangeText={setNewName} autoFocus />
+          {wheels(pickerQty, setPickerQty, pickerUnit, setPickerUnit)}
         </View>
-      </Modal>
+        <View style={styles.sheetActions}>
+          <Button title={adding ? "Adding..." : "Add item"} onPress={handleAdd} disabled={adding || !newName.trim()} />
+          <Button title="Cancel" variant="quiet" onPress={() => setShowAdd(false)} />
+        </View>
+      </Sheet>
+
+      {/* Bought extra */}
+      <Sheet
+        visible={extraItem !== null}
+        onClose={() => setExtraItem(null)}
+        title={`How much ${extraItem?.name.toLowerCase() ?? ""} do you need?`}
+      >
+        <View style={styles.sheetBody}>
+          {extraItem?.recipeTitle ? (
+            <Text style={[text.small, styles.sheetSentence, styles.underTitle]}>
+              Recipe calls for {extraItem?.quantity ?? "?"} {extraItem?.unit ?? ""}. Any extra will be added to your kitchen.
+            </Text>
+          ) : null}
+          {wheels(boughtQty, setBoughtQty, boughtUnit, setBoughtUnit)}
+        </View>
+        <View style={styles.sheetActions}>
+          <Button title="Save" onPress={handleBoughtExtra} />
+          <Button title="Cancel" variant="quiet" onPress={() => setExtraItem(null)} />
+        </View>
+      </Sheet>
+
+      {/* All done */}
+      <Sheet visible={doneSection !== null} onClose={() => setDoneSection(null)} title="All done">
+        <Text style={[text.body, styles.sheetSentence, styles.underTitle]}>
+          {doneSection?.isRecipe ? "Did you already cook this, or just stocking up?" : "Add these to your kitchen?"}
+        </Text>
+        <View style={styles.sheetActions}>
+          {doneSection?.isRecipe ? (
+            <>
+              <Button
+                title="Just bought"
+                onPress={() => {
+                  if (doneSection) addItemsToKitchenAndClear(doneSection.items);
+                  setDoneSection(null);
+                }}
+              />
+              <Button
+                title="Bought and cooked"
+                variant="secondary"
+                onPress={() => {
+                  if (doneSection) handleBoughtAndCooked(doneSection.items);
+                  setDoneSection(null);
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <Button
+                title="Add to kitchen"
+                onPress={() => {
+                  if (doneSection) addItemsToKitchenAndClear(doneSection.items);
+                  setDoneSection(null);
+                }}
+              />
+              <Button title="Not now" variant="quiet" onPress={() => setDoneSection(null)} />
+            </>
+          )}
+        </View>
+      </Sheet>
 
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </GestureHandlerRootView>
@@ -573,249 +492,36 @@ export default function ShopScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-  },
+  container: { flex: 1, backgroundColor: role.page },
+  loading: { justifyContent: "center", alignItems: "center" },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    paddingTop: 66,
+    paddingTop: layout.screenTop,
     paddingHorizontal: layout.screenGutter,
-    paddingBottom: 12,
+    paddingBottom: space[6],
   },
-  summary: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginTop: 2,
-  },
-  addBtn: {
-    minHeight: 44,
-    backgroundColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingHorizontal: 16,
-    justifyContent: "center",
-  },
-  addBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-    color: colors.bg,
-  },
-  // Section headers
+  title: { flex: 1, color: role.ink },
+  listContent: { paddingHorizontal: layout.screenGutter },
   sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: layout.screenGutter,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  sectionLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    lineHeight: 14,
-    letterSpacing: 0.96,
-    color: colors.neutral[600],
-    textTransform: "uppercase",
-  },
-  // Item rows
-  itemRow: {
+    minHeight: 52, // 44 for the heading or button, plus 8 below
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    paddingVertical: 12,
-    paddingHorizontal: 15,
-    marginHorizontal: layout.screenGutter,
-    marginBottom: 6,
+    gap: space[4],
+    paddingBottom: space[2],
+    borderBottomWidth: 1,
+    borderBottomColor: role.line,
   },
-  checkbox: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 2,
-    borderColor: colors.neutral[400],
-    marginRight: 12,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  checkboxChecked: {
-    backgroundColor: colors.accent2[600],
-    borderColor: colors.accent2[600],
-  },
-  checkmark: {
-    fontFamily: fonts.body,
-    color: colors.bg,
-    fontSize: 14,
-  },
-  itemLabel: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-    flex: 1,
-  },
-  itemLabelChecked: {
-    color: colors.neutral[500],
-    textDecorationLine: "line-through",
-  },
-  // Swipe
-  swipeAction: {
-    backgroundColor: colors.cta.DEFAULT,
-    justifyContent: "center",
-    alignItems: "center",
-    width: 80,
-    marginBottom: 6,
-    marginLeft: layout.screenGutter,
-    borderRadius: radii.pill,
-  },
-  swipeActionText: {
-    fontFamily: fonts.bodySemiBold,
-    color: colors.bg,
-    fontSize: 13,
-  },
-  // List
-  listContent: {
-    paddingBottom: 20,
-  },
-  // Footer
-  footer: {
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 16,
-  },
-  // Cooked it button
-  cookedBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.accent2[600],
-    borderRadius: radii.pill,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  cookedBtnText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.bg,
-  },
-  // Add more
-  addMoreBtn: {
-    padding: 6,
-    marginLeft: 8,
-  },
-  addMoreText: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.neutral[500],
-  },
-  // Sheet
-  sheetOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  sheetBackdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  sheetContent: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingBottom: 40,
-    paddingHorizontal: layout.screenGutter,
-  },
-  sheetHandle: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.neutral[400],
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 14,
-  },
-  sheetTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 12,
-  },
-  sheetInput: {
-    minHeight: 48,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    fontFamily: fonts.body,
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  sheetNote: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.neutral[600],
-    marginBottom: 8,
-  },
-  sheetActions: {
-    gap: 8,
-    marginTop: 8,
-  },
-  pickerRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  pickerCol: {
-    flex: 1,
-    alignItems: "center",
-  },
-  pickerLabel: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 13,
-    color: colors.neutral[600],
-    marginBottom: 4,
-  },
-  picker: {
-    width: "100%",
-    height: 150,
-  },
-  pickerItem: {
-    fontFamily: fonts.body,
-    fontSize: 18,
-    color: colors.text,
-  },
-  // Empty
-  emptyCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    ...typ.h4,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  emptyBody: {
-    fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.neutral[600],
-    textAlign: "center",
-  },
+  sectionTitle: { flex: 1, color: role.ink },
+  sectionGap: { height: space[6] },
+  // Square corners, so it sits flush with the row
+  swipeAction: { backgroundColor: role.clay, justifyContent: "center", paddingHorizontal: space[6] },
+  empty: { flex: 1, justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2] },
+  emptyButton: { marginTop: space[4] },
+  sheetBody: { gap: 20 },
+  sheetSentence: { color: role.muted },
+  underTitle: { marginTop: -12 }, // one sentence right under the sheet title
+  wheels: { flexDirection: "row", gap: space[3] },
+  wheelCol: { flex: 1, gap: space[2] },
+  sheetActions: { gap: 10, marginTop: 20 },
 });

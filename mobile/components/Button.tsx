@@ -12,6 +12,8 @@ interface ButtonProps {
   variant?: Variant;
   /** 44 tall, for use inside a list or card */
   compact?: boolean;
+  /** 36 tall with a 44 tap area, only for Add more on a checked list row */
+  small?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -28,7 +30,7 @@ const look: Record<Variant, { bg: string; pressed: string; fg: string; border: s
   ghost: { bg: "transparent", pressed: role.sand, fg: role.ink, border: role.outline, edge: null }, // old name for quiet
 };
 
-export function Button({ title, onPress, variant = "primary", compact, disabled = false, icon, style }: ButtonProps) {
+export function Button({ title, onPress, variant = "primary", compact, small, disabled = false, icon, style }: ButtonProps) {
   const v = look[variant];
   return (
     <Pressable
@@ -37,16 +39,17 @@ export function Button({ title, onPress, variant = "primary", compact, disabled 
         onPress();
       }}
       disabled={disabled}
+      hitSlop={small ? 4 : undefined}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
         {
-          minHeight: compact ? layout.minTapTarget : layout.ctaHeight,
-          paddingHorizontal: compact ? 14 : 20,
+          minHeight: small ? 36 : compact ? layout.minTapTarget : layout.ctaHeight,
+          paddingHorizontal: small ? 12 : compact ? 14 : 20,
           // minHeight plus padding, so large text never clips. 2 more below a lip, so the label sits centered above it
-          paddingTop: 8,
-          paddingBottom: v.edge ? 10 : 8,
+          paddingTop: small ? 4 : 8,
+          paddingBottom: (small ? 4 : 8) + (v.edge ? 2 : 0),
           backgroundColor: pressed ? v.pressed : v.bg,
           borderColor: v.border,
           transform: [{ translateY: pressed ? 2 : 0 }],
@@ -60,7 +63,7 @@ export function Button({ title, onPress, variant = "primary", compact, disabled 
           {/* The lip: 2 tall inside the border. It goes when pressed, as the button moves down 2 */}
           {v.edge && !pressed ? <View pointerEvents="none" style={[styles.lip, { backgroundColor: v.edge }]} /> : null}
           {icon}
-          <Text style={[compact ? text.smallStrong : text.strong, { color: v.fg }]}>{title}</Text>
+          <Text style={[compact || small ? text.smallStrong : text.strong, { color: v.fg }]}>{title}</Text>
         </>
       )}
     </Pressable>
