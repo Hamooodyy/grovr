@@ -3,18 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
-import { Check, Minus, Plus, Sparkles, Timer, X } from "lucide-react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { Check, Meh, MessageCircle, Minus, Plus, ThumbsDown, ThumbsUp, Timer, X, type LucideIcon } from "lucide-react-native";
 import {
   addPantryItemsBulk,
   deductPantryItems,
@@ -26,11 +17,16 @@ import {
   type PantryItemResponse,
   type RecipeIngredient,
 } from "../lib/api";
-import { endCook, startTimer, updateCook, useCookSession } from "../lib/cook-session";
+import { endCook, getCookSession, startCook, startTimer, updateCook, useCookSession } from "../lib/cook-session";
 import { findStepTimers, ingredientsForStep, parseQuantity, scaleQuantity } from "../lib/cook-utils";
 import { findPantryMatch, getIngredientStatus } from "../lib/ingredients";
-import { colors, fonts, radii, type as typ, layout } from "../lib/theme";
+import { layout, radii, role, space, text } from "../lib/theme";
 import { Button } from "../components/Button";
+import { CookDone } from "../components/CookDone";
+import { Mark } from "../components/Mark";
+import { Segments } from "../components/Segments";
+import { DOT } from "../components/RecipeCard";
+import { SAMPLE_RECIPE, usePreview } from "../lib/dev-preview";
 import { TimerStrip } from "../components/cook/TimerStrip";
 import { CookAskSheet } from "../components/cook/CookAskSheet";
 import { DislikeReasonSheet } from "../components/DislikeReasonSheet";
@@ -45,11 +41,48 @@ import { BoughtSheet } from "../components/cook/BoughtSheet";
 
 type Rating = "like" | "dislike" | "neutral";
 
-const RATINGS: Array<{ rating: Rating; emoji: string; label: string }> = [
-  { rating: "dislike", emoji: "👎", label: "Not for me" },
-  { rating: "like", emoji: "😐", label: "It was okay" },
-  { rating: "like", emoji: "👍", label: "Loved it" },
+const RATINGS: Array<{ rating: Rating; Icon: LucideIcon; label: string }> = [
+  { rating: "dislike", Icon: ThumbsDown, label: "Not for me" },
+  { rating: "like", Icon: Meh, label: "It was okay" },
+  { rating: "like", Icon: ThumbsUp, label: "Loved it" },
 ];
+
+/** Top of every Cook mode screen: close circle, recipe name, where you are, and a segment per step. */
+function CookHeader({
+  onClose,
+  title,
+  where,
+  done,
+  total,
+  night,
+}: {
+  onClose: () => void;
+  title?: string;
+  where: string;
+  done: number;
+  total: number;
+  night: boolean;
+}) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.headerRow}>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Leave Cook mode"
+          style={({ pressed }) => [styles.closeCircle, night ? styles.closeNight : styles.closeDay, pressed && { transform: [{ translateY: 2 }] }]}
+        >
+          <X size={22} strokeWidth={1.6} color={night ? role.page : role.ink} />
+        </Pressable>
+        <Text style={[text.smallMedium, styles.headerTitle, { color: night ? role.page : role.ink }]} numberOfLines={1}>
+          {title ?? ""}
+        </Text>
+        <Text style={[text.small, { color: night ? role.mist : role.muted, fontVariant: ["tabular-nums"] }]}>{where}</Text>
+      </View>
+      <Segments done={done} total={total} onNight={night} />
+    </View>
+  );
+}
 
 export default function CookModeScreen() {
   useKeepAwake(); // the screen stays on while cooking
@@ -71,6 +104,45 @@ export default function CookModeScreen() {
   const [saveVersion, setSaveVersion] = useState(true);
   const [saving, setSaving] = useState<string | null>(null); // label of the rating being saved
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const preview = usePreview();
+
+  // Development previews: each Cook mode state with the sample recipe
+  useEffect(() => {
+    if (!preview) return;
+    if (getCookSession()?.original.title !== SAMPLE_RECIPE.title) startCook(SAMPLE_RECIPE);
+    const steps = preview === "step" || preview === "timer" || preview === "ask" || preview === "askreply";
+    updateCook({
+      phase: preview === "finish" || preview === "dislike" ? "finish" : steps ? "steps" : "prep",
+      step: 3,
+      timers: [],
+      messages:
+        preview === "askreply"
+          ? [
+              { role: "user", content: "I'm missing chicken stock" },
+              {
+                role: "assistant",
+                content: "Water with a little soy sauce will carry the pan sauce. Taste before you salt.",
+                swap: {
+                  from: "Chicken stock",
+                  replacements: [
+                    { name: "water", quantity: "1", unit: "cup" },
+                    { name: "soy sauce", quantity: "1", unit: "tsp" },
+                  ],
+                },
+              },
+            ]
+          : [],
+      swaps: preview === "finish" || preview === "dislike" ? [{ from: "Chicken stock", replacements: [] }] : [],
+    });
+    if (steps) startTimer("Step 1", 402);
+    if (preview === "timer") {
+      updateCook((s) => ({ timers: s.timers.map((t) => ({ ...t, endsAt: Date.now(), done: true })) }));
+    }
+    setBoughtOpen(preview === "bought");
+    setAskOpen(preview === "ask" || preview === "askreply");
+    setDislikeOpen(preview === "dislike");
+    setDoneMessage(preview === "done" ? "Kitchen updated. Enjoy your meal." : null);
+  }, [preview]);
 
   useEffect(() => {
     (async () => {
@@ -95,31 +167,36 @@ export default function CookModeScreen() {
   // Ingredients not in the kitchen (or not enough), at the chosen servings
   const needToBuy = useMemo(
     () =>
-      pantryLoaded
+      preview
+        ? scaled.filter((ing) => !ing.inPantry)
+        : pantryLoaded
         ? scaled.filter((ing) => {
             const { status } = getIngredientStatus(ing, pantry);
             return status === "missing" || status === "not_enough";
           })
         : [],
-    [scaled, pantry, pantryLoaded]
+    [scaled, pantry, pantryLoaded, preview]
   );
 
   if (doneMessage) {
+    // Logo fills, slides aside, the check draws itself, then Home
     return (
-      <View style={[styles.container, styles.centered]}>
-        <View style={styles.doneIcon}>
-          <Check size={32} color={colors.bg} strokeWidth={3} />
-        </View>
-        <Text style={styles.doneText}>{doneMessage}</Text>
-      </View>
+      <CookDone
+        message={doneMessage}
+        onFinished={() => {
+          router.replace("/(tabs)");
+          endCook();
+        }}
+      />
     );
   }
 
   if (!session) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <Text style={styles.doneText}>Nothing's cooking right now.</Text>
-        <Button title="Back" onPress={() => router.back()} style={{ marginTop: 16, alignSelf: "stretch" }} />
+      <View style={[styles.container, styles.nothing]}>
+        <Text style={[text.heading, { color: role.ink }]}>Nothing's cooking right now.</Text>
+        <Text style={[text.body, { color: role.muted }]}>Pick a recipe and tap Let's cook to start.</Text>
+        <Button title="Back" onPress={() => router.back()} style={styles.nothingButton} />
       </View>
     );
   }
@@ -165,12 +242,8 @@ export default function CookModeScreen() {
       await Promise.all(tasks);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDoneMessage(
-        rating === "dislike" ? "Thanks. We'll steer away from recipes like this." : "Kitchen updated. Enjoy your meal!"
+        rating === "dislike" ? "Thanks. We'll steer away from recipes like this." : "Kitchen updated. Enjoy your meal."
       );
-      setTimeout(() => {
-        endCook();
-        router.back();
-      }, 1400);
     } catch {
       setSaving(null);
       Alert.alert("Couldn't save", "Your kitchen wasn't updated. Please try again.");
@@ -215,387 +288,346 @@ export default function CookModeScreen() {
     router.back();
   }
 
-  return (
-    <View style={styles.container}>
-      {/* Top bar */}
-      <View style={styles.topBar}>
-        <Pressable onPress={handleClose} hitSlop={10} accessibilityLabel="Leave Cook mode">
-          <X size={24} color={colors.text} />
-        </Pressable>
-        <Text style={styles.topTitle} numberOfLines={1}>
-          {original.title}
-        </Text>
-        <Text style={styles.topStep}>
-          {phase === "steps" ? `${step + 1} of ${steps.length}` : phase === "prep" ? "Prep" : "Done"}
-        </Text>
-      </View>
-      <View style={styles.progressBg}>
-        <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-      </View>
+  const total = steps.length;
+  const header = (night: boolean) => (
+    <CookHeader
+      onClose={handleClose}
+      title={phase === "prep" ? undefined : original.title}
+      where={phase === "steps" ? `${step + 1} of ${total}` : phase === "prep" ? "Prep" : "Done"}
+      done={phase === "prep" ? 0 : phase === "finish" ? total : step + 1}
+      total={total}
+      night={night}
+    />
+  );
 
-      {phase === "prep" && (
-        <>
-          <ScrollView contentContainerStyle={styles.prepScroll}>
-            <Text style={styles.prepTitle}>{original.title}</Text>
-            <Text style={styles.prepMeta}>
-              {original.cookTime} · {original.difficulty}
+  // ── Prep: on the page ──
+  if (phase === "prep") {
+    return (
+      <View style={styles.container}>
+        <StatusBar style="dark" />
+        {header(false)}
+        <ScrollView contentContainerStyle={styles.prepScroll}>
+          <Text style={[text.display, { color: role.ink }]} accessibilityRole="header">
+            {original.title}
+          </Text>
+          <Text style={[text.small, styles.prepFacts]}>{[original.cookTime, original.difficulty].join(DOT)}</Text>
+
+          <View style={styles.servings}>
+            <Text style={[text.label, styles.flex]}>Servings</Text>
+            <Pressable
+              onPress={() => updateCook({ servings: Math.max(1, session.servings - 1) })}
+              style={({ pressed }) => [styles.stepperButton, pressed && { transform: [{ translateY: 2 }] }]}
+              accessibilityRole="button"
+              accessibilityLabel="Fewer servings"
+            >
+              <Minus size={22} strokeWidth={1.6} color={role.ink} />
+            </Pressable>
+            <Text style={[text.heading, styles.servingsValue]} accessibilityLabel={`${session.servings} servings`}>
+              {session.servings}
             </Text>
+            <Pressable
+              onPress={() => updateCook({ servings: Math.min(20, session.servings + 1) })}
+              style={({ pressed }) => [styles.stepperButton, pressed && { transform: [{ translateY: 2 }] }]}
+              accessibilityRole="button"
+              accessibilityLabel="More servings"
+            >
+              <Plus size={22} strokeWidth={1.6} color={role.ink} />
+            </Pressable>
+          </View>
 
-            <View style={styles.servingsRow}>
-              <Text style={styles.servingsLabel}>Servings</Text>
-              <View style={styles.stepper}>
-                <Pressable
-                  onPress={() => updateCook({ servings: Math.max(1, session.servings - 1) })}
-                  style={styles.stepperButton}
-                  hitSlop={6}
-                  accessibilityLabel="Fewer servings"
-                >
-                  <Minus size={18} color={colors.cta.DEFAULT} />
-                </Pressable>
-                <Text style={styles.servingsValue}>{session.servings}</Text>
-                <Pressable
-                  onPress={() => updateCook({ servings: Math.min(20, session.servings + 1) })}
-                  style={styles.stepperButton}
-                  hitSlop={6}
-                  accessibilityLabel="More servings"
-                >
-                  <Plus size={18} color={colors.cta.DEFAULT} />
-                </Pressable>
-              </View>
-            </View>
-
-            <Text style={styles.sectionLabel}>Gather these</Text>
+          <Text style={[text.heading, styles.gatherTitle]}>Gather these</Text>
+          <View style={styles.list}>
             {scaled.map((ing, i) => {
-              const have = !!findPantryMatch(ing.name, pantry);
+              const have = preview ? ing.inPantry : !!findPantryMatch(ing.name, pantry);
               return (
-                <View key={`${ing.name}-${i}`} style={styles.gatherRow}>
-                  {have ? (
-                    <Check size={17} strokeWidth={2.75} color={colors.accent2[700]} />
-                  ) : (
-                    <Plus size={17} strokeWidth={2.75} color={colors.accent[800]} />
-                  )}
-                  <Text style={styles.gatherName}>{ing.name}</Text>
-                  <Text style={styles.gatherQty}>
+                <View key={`${ing.name}-${i}`} style={styles.ingredient}>
+                  <Text style={[text.small, styles.amount]}>
                     {ing.quantity} {ing.unit}
                   </Text>
+                  <Text style={[text.label, styles.flex]}>{ing.name.charAt(0).toUpperCase() + ing.name.slice(1)}</Text>
+                  {have ? (
+                    <Check size={18} strokeWidth={2} color={role.sage} accessibilityLabel="In your kitchen" />
+                  ) : (
+                    <Text style={[text.smallStrong, { color: role.clay }]}>Buy</Text>
+                  )}
                 </View>
               );
             })}
-          </ScrollView>
-          <View style={styles.footer}>
-            <Button title="Start cooking" onPress={handleStart} />
           </View>
-          <BoughtSheet
-            visible={boughtOpen}
-            items={needToBuy}
-            busy={addingBought}
-            onAddAndStart={addBoughtAndStart}
-            onStartAnyway={beginSteps}
-            onClose={() => setBoughtOpen(false)}
-          />
-        </>
-      )}
-
-      {phase === "steps" && (
-        <>
-          {timers.length > 0 && (
-            <View style={styles.timerArea}>
-              <TimerStrip timers={timers} />
-            </View>
-          )}
-          <FlatList
-            ref={listRef}
-            data={steps}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            initialScrollIndex={step}
-            getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-            keyExtractor={(_, i) => String(i)}
-            onMomentumScrollEnd={(e) => {
-              const index = Math.round(e.nativeEvent.contentOffset.x / width);
-              if (index !== step) updateCook({ step: index });
-            }}
-            renderItem={({ item, index }) => {
-              const stepIngredients = ingredientsForStep(item, scaled);
-              const stepTimers = findStepTimers(item);
-              return (
-                <ScrollView style={{ width }} contentContainerStyle={styles.stepScroll}>
-                  <Text style={styles.stepLabel}>
-                    Step {index + 1} of {steps.length}
-                  </Text>
-                  <Text style={styles.stepText}>{item}</Text>
-
-                  {stepTimers.length > 0 && (
-                    <View style={styles.timerButtons}>
-                      {stepTimers.map((t) => (
-                        <Pressable
-                          key={t.seconds}
-                          onPress={() => {
-                            startTimer(`Step ${index + 1}`, t.seconds);
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          }}
-                          style={({ pressed }) => [styles.timerButton, pressed && { opacity: 0.7 }]}
-                        >
-                          <Timer size={16} color={colors.cta.DEFAULT} />
-                          <Text style={styles.timerButtonText}>Start {t.label} timer</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-
-                  {stepIngredients.length > 0 && (
-                    <View style={styles.stepIngredients}>
-                      <Text style={styles.sectionLabel}>For this step</Text>
-                      {stepIngredients.map((ing, i) => (
-                        <Text key={`${ing.name}-${i}`} style={styles.stepIngredient}>
-                          • {ing.quantity} {ing.unit} {ing.name}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-                </ScrollView>
-              );
-            }}
-          />
-
-          <View style={styles.footer}>
-            <Pressable
-              onPress={() => setAskOpen(true)}
-              style={({ pressed }) => [styles.askBar, pressed && { opacity: 0.8 }]}
-            >
-              <Sparkles size={17} color={colors.cta.DEFAULT} />
-              <Text style={styles.askText}>Ask about this step...</Text>
-            </Pressable>
-            <View style={styles.navRow}>
-              <Button
-                title={step === 0 ? "Prep" : "Back"}
-                variant="secondary"
-                onPress={() => (step === 0 ? updateCook({ phase: "prep" }) : goToStep(step - 1))}
-                style={styles.navButton}
-              />
-              <Button
-                title={step === steps.length - 1 ? "Finish" : "Next"}
-                onPress={() =>
-                  step === steps.length - 1 ? updateCook({ phase: "finish" }) : goToStep(step + 1)
-                }
-                style={styles.navButton}
-              />
-            </View>
-          </View>
-
-          <CookAskSheet
-            visible={askOpen}
-            onClose={() => setAskOpen(false)}
-            stepIndex={step}
-            recipe={{ title: original.title, servings: session.servings, ingredients: scaled, instructions: steps }}
-            messages={messages}
-          />
-        </>
-      )}
-
-      {phase === "finish" && (
-        <ScrollView contentContainerStyle={styles.finishScroll}>
-          <Text style={styles.finishTitle}>Nice work!</Text>
-          <Text style={styles.finishSub}>How was it?</Text>
-          <View style={styles.ratingRow}>
-            {RATINGS.map((r) => (
-              <Pressable
-                key={r.label}
-                disabled={saving !== null}
-                onPress={() => (r.rating === "dislike" ? setDislikeOpen(true) : complete(r.rating, r.label))}
-                style={({ pressed }) => [styles.ratingCard, pressed && { opacity: 0.8 }]}
-              >
-                {saving === r.label ? (
-                  <ActivityIndicator color={colors.cta.DEFAULT} />
-                ) : (
-                  <Text style={styles.ratingEmoji}>{r.emoji}</Text>
-                )}
-                <Text style={styles.ratingLabel}>{r.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {swaps.length > 0 && (
-            <Pressable onPress={() => setSaveVersion((v) => !v)} style={styles.versionRow}>
-              <View style={[styles.checkbox, saveVersion && styles.checkboxOn]}>
-                {saveVersion && <Check size={14} color={colors.bg} strokeWidth={3} />}
-              </View>
-              <Text style={styles.versionText}>Save my version (with your swaps) to the cookbook</Text>
-            </Pressable>
-          )}
-
-          <Text style={styles.finishNote}>We'll update your kitchen with what you used.</Text>
-
-          <Pressable
-            disabled={saving !== null}
-            onPress={() => complete("neutral", "Skip")}
-            style={styles.skip}
-            hitSlop={8}
-          >
-            {saving === "Skip" ? (
-              <ActivityIndicator color={colors.neutral[600]} />
-            ) : (
-              <Text style={styles.skipText}>Skip rating</Text>
-            )}
-          </Pressable>
-          <Pressable onPress={() => updateCook({ phase: "steps" })} style={styles.skip} hitSlop={8}>
-            <Text style={styles.backToSteps}>← Back to steps</Text>
-          </Pressable>
-
-          <DislikeReasonSheet
-            recipeTitle={dislikeOpen ? original.title : null}
-            onDone={(reason) => {
-              setDislikeOpen(false);
-              complete("dislike", "Not for me", reason);
-            }}
-          />
         </ScrollView>
-      )}
+        <View style={[styles.footer, styles.footerRule]}>
+          <Button title="Start cooking" onPress={handleStart} />
+        </View>
+        <BoughtSheet
+          visible={boughtOpen}
+          items={needToBuy}
+          busy={addingBought}
+          onAddAndStart={addBoughtAndStart}
+          onStartAnyway={beginSteps}
+          onClose={() => setBoughtOpen(false)}
+        />
+      </View>
+    );
+  }
+
+  // ── Steps: the lights go down ──
+  if (phase === "steps") {
+    return (
+      <View style={[styles.container, styles.night]}>
+        <StatusBar style="light" />
+        {header(true)}
+        {timers.length > 0 && (
+          <View style={styles.timerArea}>
+            <TimerStrip timers={timers} />
+          </View>
+        )}
+        <FlatList
+          ref={listRef}
+          data={steps}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          initialScrollIndex={step}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          keyExtractor={(_, i) => String(i)}
+          onMomentumScrollEnd={(e) => {
+            const index = Math.round(e.nativeEvent.contentOffset.x / width);
+            if (index !== step) updateCook({ step: index });
+          }}
+          renderItem={({ item, index }) => {
+            const stepIngredients = ingredientsForStep(item, scaled);
+            const stepTimers = findStepTimers(item);
+            return (
+              <ScrollView style={{ width }} contentContainerStyle={styles.stepScroll}>
+                <Text style={[text.step, { color: role.page }]} accessibilityLabel={`Step ${index + 1} of ${total}. ${item}`}>
+                  {item}
+                </Text>
+
+                {stepTimers.length > 0 && (
+                  <View style={styles.timerButtons}>
+                    {stepTimers.map((t) => (
+                      <Button
+                        key={t.seconds}
+                        title={`Start ${t.label} timer`}
+                        variant="dark"
+                        icon={<Timer size={20} strokeWidth={1.6} color={role.page} />}
+                        onPress={() => startTimer(`Step ${index + 1}`, t.seconds)}
+                        style={styles.timerButton}
+                      />
+                    ))}
+                  </View>
+                )}
+
+                {stepIngredients.length > 0 && (
+                  <View style={styles.forStep}>
+                    <Text style={[text.smallStrong, styles.forStepTitle]}>For this step</Text>
+                    {stepIngredients.map((ing, i) => (
+                      <View key={`${ing.name}-${i}`} style={styles.forStepRow}>
+                        <Text style={[text.body, styles.forStepAmount]}>
+                          {ing.quantity} {ing.unit}
+                        </Text>
+                        <Text style={[text.body, styles.forStepName]}>
+                          {ing.name.charAt(0).toUpperCase() + ing.name.slice(1)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </ScrollView>
+            );
+          }}
+        />
+
+        <View style={styles.footer}>
+          <Pressable
+            onPress={() => setAskOpen(true)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.askBox, pressed && { backgroundColor: role.green }]}
+          >
+            <MessageCircle size={20} strokeWidth={1.6} color={role.mist} />
+            <Text style={[text.body, { color: role.mist }]}>Ask about this step</Text>
+          </Pressable>
+          <View style={styles.navRow}>
+            <Button
+              title={step === 0 ? "Prep" : "Back"}
+              variant="dark"
+              onPress={() => (step === 0 ? updateCook({ phase: "prep" }) : goToStep(step - 1))}
+              style={styles.navBack}
+            />
+            <Button
+              title={step === total - 1 ? "Finish" : "Next"}
+              variant="cream"
+              onPress={() => (step === total - 1 ? updateCook({ phase: "finish" }) : goToStep(step + 1))}
+              style={styles.navNext}
+            />
+          </View>
+        </View>
+
+        <CookAskSheet
+          visible={askOpen}
+          onClose={() => setAskOpen(false)}
+          stepIndex={step}
+          recipe={{ title: original.title, servings: session.servings, ingredients: scaled, instructions: steps }}
+          messages={messages}
+        />
+      </View>
+    );
+  }
+
+  // ── Finish: back on the page ──
+  return (
+    <View style={styles.container}>
+      <StatusBar style="dark" />
+      {header(false)}
+      <ScrollView contentContainerStyle={styles.finishScroll}>
+        <View style={styles.finishWords}>
+          <Text style={[text.display, { color: role.ink }]} accessibilityRole="header">
+            Nice work
+          </Text>
+          <Text style={[text.body, { color: role.muted }]}>How was it? We'll update your kitchen with what you used.</Text>
+        </View>
+
+        <View style={styles.ratings}>
+          {RATINGS.map(({ rating, Icon, label }) => (
+            <Pressable
+              key={label}
+              disabled={saving !== null}
+              onPress={() => (rating === "dislike" ? setDislikeOpen(true) : complete(rating, label))}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              style={({ pressed }) => [styles.rating, pressed && styles.ratingPressed]}
+            >
+              {({ pressed }) => (
+                <>
+                  {!pressed && <View style={styles.ratingLip} />}
+                  {saving === label ? (
+                    <ActivityIndicator color={role.green} />
+                  ) : (
+                    <Icon size={28} strokeWidth={1.6} color={role.green} />
+                  )}
+                  <Text style={[text.smallStrong, { color: role.ink }]}>{label}</Text>
+                </>
+              )}
+            </Pressable>
+          ))}
+        </View>
+
+        {swaps.length > 0 && (
+          <Pressable
+            onPress={() => setSaveVersion((v) => !v)}
+            style={styles.version}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: saveVersion }}
+          >
+            <Mark on={saveVersion} />
+            <Text style={[text.body, styles.flex, { color: role.ink }]}>Save my version (with your swaps) to the cookbook</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Button title="Back to steps" variant="secondary" onPress={() => updateCook({ phase: "steps" })} />
+        <Button
+          title={saving === "Skip" ? "Saving..." : "Skip rating"}
+          variant="quiet"
+          disabled={saving !== null}
+          onPress={() => complete("neutral", "Skip")}
+        />
+      </View>
+
+      <DislikeReasonSheet
+        recipeTitle={dislikeOpen ? original.title : null}
+        onDone={(reason) => {
+          setDislikeOpen(false);
+          complete("dislike", "Not for me", reason);
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  centered: { justifyContent: "center", alignItems: "center", paddingHorizontal: 32 },
-  doneIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.cta.DEFAULT,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 18,
-  },
-  doneText: { ...typ.h4, color: colors.text, textAlign: "center" },
-  topBar: {
-    paddingTop: 62,
-    paddingHorizontal: layout.screenGutter,
-    paddingBottom: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  topTitle: { flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 15, color: colors.text },
-  topStep: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.neutral[600] },
-  progressBg: { height: 4, backgroundColor: colors.neutral[300], marginHorizontal: layout.screenGutter, borderRadius: 2 },
-  progressFill: { height: 4, backgroundColor: colors.cta.DEFAULT, borderRadius: 2 },
-  prepScroll: { paddingHorizontal: layout.screenGutter, paddingTop: 24, paddingBottom: 24 },
-  prepTitle: { ...typ.h2, color: colors.text },
-  prepMeta: { ...typ.secondary, color: colors.neutral[600], marginTop: 6 },
-  servingsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 24,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  servingsLabel: { fontFamily: fonts.bodySemiBold, fontSize: 15, color: colors.text },
-  stepper: { flexDirection: "row", alignItems: "center", gap: 16 },
+  container: { flex: 1, backgroundColor: role.page },
+  night: { backgroundColor: role.night },
+  flex: { flex: 1, color: role.ink },
+  nothing: { justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2] },
+  nothingButton: { marginTop: space[4] },
+  header: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter, gap: space[2] },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: space[1], marginBottom: space[1] },
+  headerTitle: { flex: 1, minWidth: 0, paddingLeft: space[1] },
+  closeCircle: { width: 44, height: 44, borderRadius: radii.round, alignItems: "center", justifyContent: "center" },
+  closeDay: { backgroundColor: role.sand },
+  closeNight: { borderWidth: 1, borderColor: "rgba(245, 234, 216, 0.55)" },
+  // Prep
+  prepScroll: { paddingHorizontal: layout.screenGutter, paddingTop: space[8], paddingBottom: space[6] },
+  prepFacts: { color: role.muted, marginTop: space[1] },
+  servings: { flexDirection: "row", alignItems: "center", gap: space[4], marginTop: space[6] },
   stepperButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
+    width: 44,
+    height: 44,
+    borderRadius: radii.round,
+    borderWidth: 1,
+    borderColor: role.outline,
+    backgroundColor: role.paper,
     alignItems: "center",
     justifyContent: "center",
   },
-  servingsValue: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.text, minWidth: 24, textAlign: "center" },
-  sectionLabel: { ...typ.label, color: colors.neutral[700], marginTop: 24, marginBottom: 10 },
-  gatherRow: {
+  servingsValue: { color: role.ink, minWidth: 24, textAlign: "center", fontVariant: ["tabular-nums"] },
+  gatherTitle: { color: role.ink, marginTop: space[6], marginBottom: space[3] },
+  list: { borderTopWidth: 1, borderTopColor: role.line },
+  ingredient: {
+    minHeight: 52,
+    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
+    gap: space[3],
     borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
+    borderBottomColor: role.line,
   },
-  gatherName: { flex: 1, fontFamily: fonts.body, fontSize: 15, color: colors.text },
-  gatherQty: { fontFamily: fonts.body, fontSize: 14, color: colors.neutral[600] },
-  footer: {
-    paddingHorizontal: layout.screenGutter,
-    paddingTop: 10,
-    paddingBottom: 34,
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-  },
-  timerArea: { paddingHorizontal: layout.screenGutter, paddingTop: 10 },
-  stepScroll: { paddingHorizontal: layout.screenGutter, paddingTop: 24, paddingBottom: 24 },
-  stepLabel: { ...typ.label, color: colors.accent2[700] },
-  stepText: {
-    fontFamily: fonts.body,
-    fontSize: 24,
-    lineHeight: 35,
-    color: colors.text,
-    marginTop: 12,
-  },
-  timerButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 20 },
-  timerButton: {
+  amount: { width: 72, color: role.muted, fontVariant: ["tabular-nums"] },
+  footer: { paddingHorizontal: layout.screenGutter, paddingTop: space[3], paddingBottom: layout.footerBottom, gap: space[3] },
+  footerRule: { borderTopWidth: 1, borderTopColor: role.line },
+  // Steps
+  timerArea: { paddingHorizontal: layout.screenGutter, marginTop: 20 },
+  stepScroll: { paddingHorizontal: layout.screenGutter, paddingTop: 28, paddingBottom: space[6] },
+  timerButtons: { marginTop: space[6], gap: space[2], alignItems: "flex-start" },
+  timerButton: { alignSelf: "flex-start" },
+  forStep: { marginTop: space[8] },
+  forStepTitle: { color: role.mist, paddingBottom: space[2] },
+  forStepRow: { minHeight: 48, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: role.nightLine },
+  forStepAmount: { width: 88, color: role.mist },
+  forStepName: { flex: 1, color: role.page },
+  askBox: {
+    height: 52,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    borderRadius: radii.pill,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    backgroundColor: colors.cta[100],
+    gap: space[3],
+    paddingHorizontal: space[4],
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: "rgba(245, 234, 216, 0.55)",
   },
-  timerButtonText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.cta.DEFAULT },
-  stepIngredients: { marginTop: 8 },
-  stepIngredient: { fontFamily: fonts.body, fontSize: 17, lineHeight: 28, color: colors.text },
-  askBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    backgroundColor: colors.surface,
-  },
-  askText: { flex: 1, fontFamily: fonts.body, fontSize: 15, color: colors.neutral[600] },
-  navRow: { flexDirection: "row", gap: 10 },
-  navButton: { flex: 1 },
-  finishScroll: { paddingHorizontal: layout.screenGutter, paddingTop: 40, paddingBottom: 40, alignItems: "center" },
-  finishTitle: { ...typ.h1, color: colors.text, textAlign: "center" },
-  finishSub: { ...typ.h4, color: colors.neutral[700], marginTop: 10 },
-  ratingRow: { flexDirection: "row", gap: 10, marginTop: 24, alignSelf: "stretch" },
-  ratingCard: {
+  navRow: { flexDirection: "row", gap: space[2] },
+  // Next is twice as wide as Back
+  navBack: { flex: 1 },
+  navNext: { flex: 2 },
+  // Finish
+  finishScroll: { paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
+  finishWords: { gap: space[2], marginTop: space[12], marginBottom: space[6] },
+  ratings: { flexDirection: "row", gap: space[2] },
+  rating: {
     flex: 1,
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 18,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.cta.DEFAULT,
-    backgroundColor: colors.surface,
-    minHeight: 96,
-    justifyContent: "center",
-  },
-  ratingEmoji: { fontSize: 30 },
-  ratingLabel: { fontFamily: fonts.bodySemiBold, fontSize: 13, color: colors.text },
-  versionRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 22, alignSelf: "stretch" },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: colors.cta.DEFAULT,
+    height: 112,
     alignItems: "center",
     justifyContent: "center",
+    gap: space[3],
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: role.outline,
+    backgroundColor: role.paper,
+    overflow: "hidden",
   },
-  checkboxOn: { backgroundColor: colors.cta.DEFAULT },
-  versionText: { flex: 1, fontFamily: fonts.body, fontSize: 14, color: colors.text },
-  finishNote: { ...typ.secondary, color: colors.neutral[600], marginTop: 22, textAlign: "center" },
-  skip: { marginTop: 18, minHeight: 24, justifyContent: "center" },
-  skipText: { fontFamily: fonts.bodySemiBold, fontSize: 15, color: colors.neutral[600] },
-  backToSteps: { fontFamily: fonts.body, fontSize: 14, color: colors.cta.DEFAULT },
+  ratingPressed: { backgroundColor: role.sand, transform: [{ translateY: 2 }] },
+  ratingLip: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: role.track },
+  version: { flexDirection: "row", alignItems: "flex-start", gap: space[3], marginTop: space[6] },
 });
