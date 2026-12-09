@@ -64,7 +64,8 @@ function syncTicker() {
       });
       if (finished) {
         session = { ...session, timers };
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        // Warning, not Success: a finished timer is the one thing allowed to nag
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       }
       emit();
       syncTicker();

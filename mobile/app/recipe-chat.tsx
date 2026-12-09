@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { RotateCcw } from "lucide-react-native";
 import {
   ApiError,
@@ -101,6 +101,8 @@ const SAMPLE_REPLY: ChatTurn[] = [
 ];
 
 export default function RecipeChatScreen() {
+  const reduced = useReducedMotion();
+  const fadeIn = reduced ? undefined : FadeIn.duration(200);
   const router = useRouter();
   const { getToken } = useAuth();
   const { user } = useUser();
@@ -286,7 +288,7 @@ export default function RecipeChatScreen() {
             turn.role === "user" ? (
               <Animated.View
                 key={i}
-                entering={FadeIn.duration(200)}
+                entering={fadeIn}
                 onLayout={(e) => (turnY.current[i] = e.nativeEvent.layout.y)}
               >
                 <UserBubble>{turn.content}</UserBubble>
@@ -322,20 +324,20 @@ export default function RecipeChatScreen() {
         )}
 
         {status === "sending" && (
-          <Animated.View entering={FadeIn.duration(200)} style={styles.reply}>
+          <Animated.View entering={fadeIn} style={styles.reply}>
             <GrovrAvatar />
             <TypingIndicator />
           </Animated.View>
         )}
         {status === "error" && (
-          <Animated.View entering={FadeIn.duration(200)} style={styles.reply}>
+          <Animated.View entering={fadeIn} style={styles.reply}>
             <GrovrAvatar />
             <Text style={[text.body, { color: role.ink }]}>That didn't go through.</Text>
             <Button title="Try again" variant="secondary" compact onPress={() => send(turns)} style={styles.retry} />
           </Animated.View>
         )}
         {status === "limit" && (
-          <Animated.View entering={FadeIn.duration(200)} style={styles.reply}>
+          <Animated.View entering={fadeIn} style={styles.reply}>
             <GrovrAvatar />
             <Text style={[text.body, { color: role.ink }]}>
               That's all the recipe chat for today. Come back tomorrow and we'll pick up from there.
@@ -353,7 +355,7 @@ export default function RecipeChatScreen() {
           </View>
         )}
         {showFollowUps && (
-          <Animated.View entering={FadeIn.delay(400).duration(250)} style={styles.followUpsWrap}>
+          <Animated.View entering={reduced ? undefined : FadeIn.delay(400).duration(250)} style={styles.followUpsWrap}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}

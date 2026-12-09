@@ -4,13 +4,14 @@ import Animated, {
   Easing,
   FadeIn,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { colors, fonts } from "../../lib/theme";
+import { role, text } from "../../lib/theme";
 
 /**
  * Shown while Grovr is writing a reply: three softly pulsing dots, then after a
@@ -22,9 +23,15 @@ const FIRST_STATUS_MS = 1500;
 const NEXT_STATUS_MS = 2200;
 
 function Dot({ delay }: { delay: number }) {
+  const reduced = useReducedMotion();
   const progress = useSharedValue(0);
 
   useEffect(() => {
+    // Reduce Motion: the dots hold still, half lit
+    if (reduced) {
+      progress.value = 0.5;
+      return;
+    }
     progress.value = withDelay(
       delay,
       withRepeat(
@@ -35,7 +42,7 @@ function Dot({ delay }: { delay: number }) {
         -1
       )
     );
-  }, [delay, progress]);
+  }, [delay, progress, reduced]);
 
   // A soft pulse only; no hopping
   const style = useAnimatedStyle(() => ({
@@ -47,6 +54,7 @@ function Dot({ delay }: { delay: number }) {
 
 /** `lines` replaces the default status lines (e.g. Cook mode doesn't pick recipes). */
 export function TypingIndicator({ lines = DEFAULT_STATUS_LINES }: { lines?: string[] }) {
+  const reduced = useReducedMotion();
   const [line, setLine] = useState(-1); // -1 = dots only
 
   useEffect(() => {
@@ -65,7 +73,7 @@ export function TypingIndicator({ lines = DEFAULT_STATUS_LINES }: { lines?: stri
         <Dot delay={300} />
       </View>
       {line >= 0 && (
-        <Animated.Text key={line} entering={FadeIn.duration(250)} style={styles.status}>
+        <Animated.Text key={line} entering={reduced ? undefined : FadeIn.duration(250)} style={styles.status}>
           {lines[line]}
         </Animated.Text>
       )}
@@ -89,11 +97,10 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: colors.accent2.DEFAULT,
+    backgroundColor: role.sage,
   },
   status: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.neutral[600],
+    ...text.small,
+    color: role.muted,
   },
 });
