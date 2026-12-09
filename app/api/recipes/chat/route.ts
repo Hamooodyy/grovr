@@ -1,8 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { db } from "@/lib/db";
-import { userProfiles } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { loadRecipeContext } from "@/lib/recipe-context";
 import { mealTypeFor, parseMessages, runRecipeChat } from "@/lib/recipe-chat";
 import { getQuota, release, reserve, resolveLocalDate } from "@/lib/daily-limit";
@@ -15,10 +12,9 @@ export const maxDuration = 60;
  * How many chat messages the user has left today: { limit, used, remaining }
  */
 export async function GET(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
   const localDate = new URL(request.url).searchParams.get("localDate");
   return NextResponse.json(await getQuota("chat", userId, resolveLocalDate(localDate)));
 }
@@ -31,10 +27,9 @@ export async function GET(request: Request) {
  * Errors: 429 { code: "limit_reached" }, 502 { code: "chat_failed" }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   let body: Record<string, unknown>;
   try {
@@ -47,15 +42,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Send a message to chat" }, { status: 400 });
   }
 
-  const profile = await db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  const profile = await getProfile(userId);
+  if (!profile) return profileNotFound().response;
 
   const date = resolveLocalDate(body.localDate);
   const reservation = await reserve("chat", userId, date);

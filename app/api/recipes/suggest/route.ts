@@ -1,30 +1,19 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import OpenAI from "openai";
-import { db } from "@/lib/db";
-import { userProfiles } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
 import { INGREDIENT_FORMAT_RULES, loadRecipeContext } from "@/lib/recipe-context";
 
 // gpt-6-luna takes ~20-35s for a 4-recipe batch, so allow up to 60s on Vercel
 export const maxDuration = 60;
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-  // One attempt that finishes before Vercel's 60s limit (SDK retries would overrun it)
-  timeout: 55000,
-  maxRetries: 0,
-});
 
 /**
  * POST /api/recipes/suggest
  * Uses GPT-6 Luna to suggest recipes based on pantry items and user preferences.
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   // Optional params: count (default 4), exclude (titles to skip), ingredient (must-use), localHour (0-23)
   let recipeCount = 4;
@@ -44,16 +33,9 @@ export async function POST(request: Request) {
     // No body or invalid JSON — use defaults
   }
 
-  const profile = await db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
+  const profile = await getProfile(userId);
 
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  }
+  if (!profile) return profileNotFound().response;
 
   const {
     likes,
@@ -122,8 +104,8 @@ Return ONLY valid JSON matching this schema:
 }`;
 
   try {
-    const completion = await openai.chat.completions.create({
-      model: "gpt-6-luna",
+    const completion = await getOpenAI().chat.completions.create({
+      model: RECIPE_MODEL,
       messages: [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
       temperature: 1.0,

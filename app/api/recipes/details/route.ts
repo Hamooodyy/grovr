@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import OpenAI from "openai";
+import { requireUser } from "@/lib/auth";
+import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
 
 /**
  * Step-by-step instructions for a recipe from the recipe chat.
@@ -9,12 +9,6 @@ import OpenAI from "openai";
  */
 
 export const maxDuration = 60;
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-  timeout: 55000,
-  maxRetries: 0,
-});
 
 const RESPONSE_SCHEMA = {
   type: "object",
@@ -33,10 +27,8 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice
  * Returns: { instructions: string[] }
  */
 export async function POST(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
 
   let recipe: Record<string, unknown>;
   try {
@@ -76,8 +68,8 @@ RULES:
 - Plain text, no numbering (the app numbers the steps).`;
 
   try {
-    const completion = await openai.chat.completions.create({
-      model: "gpt-6-luna",
+    const completion = await getOpenAI().chat.completions.create({
+      model: RECIPE_MODEL,
       messages: [{ role: "user", content: prompt }],
       response_format: {
         type: "json_schema",

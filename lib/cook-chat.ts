@@ -5,11 +5,9 @@
  * Used by /api/recipes/cook-chat and scripts/eval-cook-chat.ts.
  */
 
-import OpenAI from "openai";
+import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
 import type { RecipeContext } from "@/lib/recipe-context";
 import type { ChatMessage } from "@/lib/recipe-chat";
-
-export const COOK_CHAT_MODEL = "gpt-6-luna";
 
 const UNITS = [
   "ct", "oz", "lbs", "g", "tsp", "tbsp", "cup", "fl oz", "pint", "quart", "gallon",
@@ -59,12 +57,6 @@ const RESPONSE_SCHEMA = {
   additionalProperties: false,
 };
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-  timeout: 55000,
-  maxRetries: 0,
-});
-
 function buildSystemPrompt(ctx: RecipeContext, recipe: CookRecipe, stepIndex: number): string {
   const steps = recipe.instructions
     .map((s, i) => `${i + 1}. ${s}${i === stepIndex ? "   <-- THEY ARE ON THIS STEP" : ""}`)
@@ -105,8 +97,8 @@ export async function runCookChat(params: {
   messages: ChatMessage[];
   model?: string;
 }): Promise<{ reply: string; swap: CookSwap | null }> {
-  const completion = await openai.chat.completions.create({
-    model: params.model ?? COOK_CHAT_MODEL,
+  const completion = await getOpenAI().chat.completions.create({
+    model: params.model ?? RECIPE_MODEL,
     messages: [
       { role: "system", content: buildSystemPrompt(params.ctx, params.recipe, params.stepIndex) },
       ...params.messages.map((m) => ({ role: m.role, content: m.content })),

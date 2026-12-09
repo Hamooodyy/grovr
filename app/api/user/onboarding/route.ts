@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { getOrCreateProfile, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { userProfiles, userFoodPreferences } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -10,25 +10,11 @@ import { eq } from "drizzle-orm";
  * Creates a profile row if none exists yet.
  */
 export async function GET() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
-  let profile = await db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-
-  if (!profile) {
-    const inserted = await db
-      .insert(userProfiles)
-      .values({ clerkUserId: userId })
-      .returning();
-    profile = inserted[0];
-  }
+  const profile = await getOrCreateProfile(userId);
 
   const preferences = await db
     .select()
@@ -55,28 +41,13 @@ export async function GET() {
  * Updates the user's onboarding data (partial updates supported).
  */
 export async function PUT(request: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   const body = await request.json();
 
-  // Ensure profile exists
-  let profile = await db
-    .select()
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
-
-  if (!profile) {
-    const inserted = await db
-      .insert(userProfiles)
-      .values({ clerkUserId: userId })
-      .returning();
-    profile = inserted[0];
-  }
+  const profile = await getOrCreateProfile(userId);
 
   // Update profile fields if provided
   const updates: Record<string, unknown> = { updatedAt: new Date() };

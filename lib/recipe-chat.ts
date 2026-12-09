@@ -5,10 +5,9 @@
  * Used by /api/recipes/chat and scripts/eval-recipe-chat.ts.
  */
 
-import OpenAI from "openai";
+import type OpenAI from "openai";
+import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
 import { INGREDIENT_FORMAT_RULES, type RecipeContext } from "@/lib/recipe-context";
-
-export const CHAT_MODEL = "gpt-6-luna";
 const MAX_MESSAGES = 12; // most recent turns sent to the AI
 const MAX_USER_CHARS = 1000;
 const MAX_RECIPES = 3;
@@ -17,13 +16,6 @@ const UNITS = [
   "ct", "oz", "lbs", "g", "tsp", "tbsp", "cup", "fl oz", "pint", "quart", "gallon",
   "mL", "L", "clove", "slice", "can", "stick", "head", "sprig", "dozen", "bunch",
 ];
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-  // One attempt that finishes before Vercel's 60s limit (SDK retries would overrun it)
-  timeout: 55000,
-  maxRetries: 0,
-});
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -173,8 +165,8 @@ export async function runRecipeChat(params: {
   mealType: string;
   model?: string;
 }): Promise<{ reply: string; recipes: ChatRecipe[] }> {
-  const completion = await openai.chat.completions.create({
-    model: params.model ?? CHAT_MODEL,
+  const completion = await getOpenAI().chat.completions.create({
+    model: params.model ?? RECIPE_MODEL,
     messages: [
       { role: "system", content: buildSystemPrompt(params.ctx, params.mealType) },
       ...toOpenAIMessages(params.messages),

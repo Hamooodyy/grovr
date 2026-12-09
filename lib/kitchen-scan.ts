@@ -6,17 +6,13 @@
  * The photo is only held in memory for the request. It is never stored.
  */
 
-import OpenAI from "openai";
+import { getOpenAI, SCAN_MODEL } from "@/lib/openai";
 import { normalizeUnit } from "@/lib/units";
 import { inferCategory } from "@/lib/freshness";
 import type { PantryCategory } from "@/lib/types";
 
-/**
- * Vision model for scans. Picked over gpt-6-luna after a 51-photo eval (Dec 2026):
- * Sol found far more items with specific names (Luna found 2 of ~60 jars in one spice photo),
- * at ~16-18s and roughly 3-5¢ per scan. Re-run scripts/eval-kitchen-scan.ts before changing it.
- */
-export const SCAN_MODEL = "gpt-6.1-sol";
+// Re-exported for scripts/eval-kitchen-scan.ts
+export { SCAN_MODEL };
 
 /** Units the AI may use: the same list as the Kitchen tab's unit picker. */
 export const SCAN_UNITS = [
@@ -101,17 +97,6 @@ const RESPONSE_SCHEMA = {
   additionalProperties: false,
 };
 
-let client: OpenAI | null = null;
-function getClient(): OpenAI {
-  client ??= new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-    // One attempt that finishes before Vercel's 60s limit (SDK retries would overrun it)
-    timeout: 55000,
-    maxRetries: 0,
-  });
-  return client;
-}
-
 /** Cleans up the model's list: drops bad rows, merges repeats, caps the length. */
 function cleanItems(raw: unknown): ScannedItem[] {
   if (!raw || typeof raw !== "object" || !Array.isArray((raw as { items?: unknown }).items)) {
@@ -155,7 +140,7 @@ export async function analyzeKitchenPhoto(params: {
   imageType: ScanImageType;
   model?: string;
 }): Promise<ScannedItem[]> {
-  const completion = await getClient().chat.completions.create({
+  const completion = await getOpenAI().chat.completions.create({
     model: params.model ?? SCAN_MODEL,
     messages: [
       {

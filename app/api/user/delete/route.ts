@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { clerkClient } from "@clerk/nextjs/server";
+import { getProfile, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { userProfiles } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -9,18 +10,12 @@ import { eq } from "drizzle-orm";
  * Deletes the user's profile data and their Clerk account.
  */
 export async function DELETE() {
-  const { userId } = await auth();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const user = await requireUser();
+  if ("response" in user) return user.response;
+  const { userId } = user;
 
   // Delete profile and all cascading data (preferences, pantry, recipes, shopping list, feedback)
-  const profile = await db
-    .select({ id: userProfiles.id })
-    .from(userProfiles)
-    .where(eq(userProfiles.clerkUserId, userId))
-    .limit(1)
-    .then((rows) => rows[0] ?? null);
+  const profile = await getProfile(userId);
 
   if (profile) {
     await db.delete(userProfiles).where(eq(userProfiles.id, profile.id));
