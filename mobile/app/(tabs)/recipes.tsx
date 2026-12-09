@@ -15,6 +15,7 @@ import {
   type SavedRecipeResponse,
   type PantryItemResponse,
   type FeedbackItem,
+  ApiError,
 } from "../../lib/api";
 import { countKitchenMatches } from "../../lib/ingredients";
 import { layout, radii, role, space, text } from "../../lib/theme";
@@ -61,6 +62,8 @@ export default function RecipesScreen() {
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
   const [loadError, setLoadError] = useState(false);
+  // The server's message when today's recipe ideas are used up (no point retrying)
+  const [limitMessage, setLimitMessage] = useState<string | null>(null);
   // For you recipe awaiting a "why" for a thumbs-down
   const [dislikeTarget, setDislikeTarget] = useState<{ title: string } | null>(null);
 
@@ -147,6 +150,7 @@ export default function RecipesScreen() {
   async function handleGenerate() {
     setLoading(true);
     setLoadError(false);
+    setLimitMessage(null);
     startLoadingAnimation();
     try {
       const token = await getTokenRef.current();
@@ -158,7 +162,8 @@ export default function RecipesScreen() {
       setRecipes(data.recipes);
       setHasGenerated(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "limit_reached") setLimitMessage(err.serverMessage);
       setLoadError(true);
     } finally {
       setLoading(false);
@@ -466,7 +471,9 @@ export default function RecipesScreen() {
           <ProgressLine done={loadingDone} creepMs={9000} />
         </View>
       ) : recipes.length === 0 ? (
-        loadError
+        limitMessage
+          ? empty("That's all for today", limitMessage)
+          : loadError
           ? empty("Couldn't load recipes", "Check your connection and try again.", { title: "Try again", onPress: handleGenerate })
           : empty("No recipes yet", "We'll suggest recipes from what's in your kitchen.", { title: "Get recipes", onPress: handleGenerate })
       ) : (
