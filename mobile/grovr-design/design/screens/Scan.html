@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Scan your kitchen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3d5a3e}a:hover{color:#2e452f}
+input::placeholder{color:#645c50;opacity:1}
+.b{transition:transform .09s ease-out,box-shadow .09s ease-out}
+.b:active{transform:translateY(2px);box-shadow:none !important}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #201e1d;outline-offset:2px}
+@keyframes grow{from{transform:scaleY(.2);opacity:.2}to{transform:scaleY(1);opacity:1} }
+.grow{transform-origin:bottom;animation:grow .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{transform:translateY(60px);opacity:0}to{transform:translateY(0);opacity:1} }
+.rise{animation:rise .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes stock{0%{opacity:0;transform:translateY(-7px)}10%{opacity:1;transform:translateY(0)}88%{opacity:1}100%{opacity:0} }
+.stock{animation:stock 3.6s cubic-bezier(.2,.8,.2,1) infinite both}
+@keyframes stock1{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)} }
+.stock1{animation:stock1 .36s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.72} }
+.pulse{animation:pulse 1.2s ease-in-out infinite}
+
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important} }
+</style>
+</head>
+<body>
+<div data-root style="position: relative; width: 390px; min-height: 844px; box-sizing: border-box; background: #f5ead8; color: #201e1d; font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; display: flex; flex-direction: column; overflow: hidden; "><main style="flex: 1; box-sizing: border-box; padding: 64px 24px 24px; display: flex; flex-direction: column; gap: 0px; "><div style="display: flex; align-items: center; gap: 0px; margin: -8px 0 16px"><a class="b" href="Kitchen.html" aria-label="Back" style="width: 44px; height: 44px; flex: none; box-sizing: border-box; border: 1px solid #ebddc5; padding: 0; border-radius: 50%; background: #ebddc5; display: flex; align-items: center; justify-content: center; cursor: pointer; "><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#201e1d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><path d="m15 18-6-6 6-6"></path></svg></a>
+<div style="flex: 1"></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px"><h1 style="margin: 0; font-size: 34px; line-height: 38px; font-weight: 500; letter-spacing: -0.8px; color: #201e1d; text-wrap: balance; ">Scan your kitchen</h1>
+<p style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 400; color: #645c50; text-wrap: pretty; ">For the best results:</p></div>
+<div style="display: flex; flex-direction: column; border-top: 1px solid rgba(32,30,29,0.16)"><div style="display: flex; align-items: center; gap: 16px; min-height: 84px; border-bottom: 1px solid rgba(32,30,29,0.16)"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3d5a3e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><path d="M10 21H2"></path> <path d="M10 3H7a2 2 0 0 0-2 2v16"></path> <path d="M14 12h.01"></path> <path d="M19 21V5a2 2 0 0 0-1.675-1.974l-6.163-1.013A1 1 0 0 0 10 3v18a1 1 0 0 0 1.124.992z"></path> <path d="M22 21h-3"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px; "><div style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: #201e1d; ">Show every shelf</div>
+<p style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #645c50; text-wrap: pretty; ">Open the doors wide and step back.</p></div></div><div style="display: flex; align-items: center; gap: 16px; min-height: 84px; border-bottom: 1px solid rgba(32,30,29,0.16)"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3d5a3e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><circle cx="12" cy="12" r="4"></circle> <path d="M12 2v2"></path> <path d="M12 20v2"></path> <path d="m4.93 4.93 1.41 1.41"></path> <path d="m17.66 17.66 1.41 1.41"></path> <path d="M2 12h2"></path> <path d="M20 12h2"></path> <path d="m6.34 17.66-1.41 1.41"></path> <path d="m19.07 4.93-1.41 1.41"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px; "><div style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: #201e1d; ">Good light, labels out</div>
+<p style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #645c50; text-wrap: pretty; ">Turn on a light and face labels out.</p></div></div><div style="display: flex; align-items: center; gap: 16px; min-height: 84px; border-bottom: 1px solid rgba(32,30,29,0.16)"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3d5a3e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block"><circle cx="12" cy="12" r="3"></circle> <path d="M3 7V5a2 2 0 0 1 2-2h2"></path> <path d="M17 3h2a2 2 0 0 1 2 2v2"></path> <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path> <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px; "><div style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: #201e1d; ">One spot at a time</div>
+<p style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #645c50; text-wrap: pretty; ">Your fridge, a pantry shelf, or your spice rack.</p></div></div></div></main><footer style="box-sizing: border-box; padding: 12px 24px 40px; display: flex; flex-direction: column; gap: 8px; background: #f5ead8; "><div style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 400; color: #645c50; text-align: center; padding-bottom: 4px">2 of 3 scans left today</div>
+<a class="b" href="ScanProgress.html" style="box-sizing: border-box; height: 54px; padding: 0 20px 2px; border: 1px solid #3d5a3e; border-radius: 12px; background: #3d5a3e; color: #f5ead8; box-shadow: inset 0 -2px 0 #2e452f, 0 1px 2px rgba(46,43,37,0.16); font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; white-space: nowrap; cursor: pointer; ">Take a photo</a>
+<a class="b" href="ScanProgress.html" style="box-sizing: border-box; height: 54px; padding: 0 20px 2px; border: 1px solid #82796a; border-radius: 12px; background: #f9f4ed; color: #201e1d; box-shadow: inset 0 -2px 0 #dcd3c4, 0 1px 2px rgba(46,43,37,0.16); font-family: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; white-space: nowrap; cursor: pointer; ">Choose from library</a></footer></div>
+</body>
+</html>
