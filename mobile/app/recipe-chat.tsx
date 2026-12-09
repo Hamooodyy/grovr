@@ -2,8 +2,8 @@ import { useAuth, useUser } from "@clerk/expo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 import { RotateCcw } from "lucide-react-native";
 import {
   ApiError,
@@ -102,6 +102,24 @@ const SAMPLE_REPLY: ChatTurn[] = [
 
 export default function RecipeChatScreen() {
   const reduced = useReducedMotion();
+
+  // The opening logo hides while the keyboard is up (see the opening screen below)
+  // Starts from the keyboard's current state, in case it's already up when the screen opens
+  const [keyboardOpen, setKeyboardOpen] = useState(() => Keyboard.isVisible());
+  // Set when the logo first hides, so it comes back full instead of replaying its fill
+  const logoPlayed = useRef(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => {
+      logoPlayed.current = true;
+      setKeyboardOpen(true);
+    });
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const fadeIn = reduced ? undefined : FadeIn.duration(200);
   const router = useRouter();
   const { getToken } = useAuth();
@@ -275,12 +293,21 @@ export default function RecipeChatScreen() {
         {opening ? (
           pantryLoaded && (
             <View style={styles.opening}>
-              {/* The full logo at 112, its shelves filling once */}
-              <View style={styles.logo}>
-                <GrovrLogo size={LOGO_SIZE} animate="once" />
-              </View>
-              <OpeningBubble message={greeting} />
-              <ChatTiles items={tiles} picked={picked} onToggle={toggleTile} />
+              {/* The full logo at 112, its shelves filling once. Hidden while typing so the
+                  greeting isn't pushed under the suggestions; it comes back already full. */}
+              {!keyboardOpen && (
+                <Animated.View
+                  style={styles.logo}
+                  entering={reduced ? undefined : FadeIn.duration(200)}
+                  exiting={reduced ? undefined : FadeOut.duration(150)}
+                >
+                  <GrovrLogo size={LOGO_SIZE} animate={logoPlayed.current ? "none" : "once"} />
+                </Animated.View>
+              )}
+              <Animated.View style={styles.opening} layout={reduced ? undefined : LinearTransition.duration(250)}>
+                <OpeningBubble message={greeting} />
+                <ChatTiles items={tiles} picked={picked} onToggle={toggleTile} />
+              </Animated.View>
             </View>
           )
         ) : (
@@ -347,12 +374,18 @@ export default function RecipeChatScreen() {
       </ScrollView>
 
       <View style={[styles.footer, showFollowUps && styles.footerRule]}>
-        {opening && status !== "limit" && (
-          <View style={styles.suggestions}>
+        {/* Hidden while typing: they've chosen to write their own, and the greeting
+            and kitchen tiles need the room above the keyboard */}
+        {opening && status !== "limit" && !keyboardOpen && (
+          <Animated.View
+            style={styles.suggestions}
+            entering={reduced ? undefined : FadeIn.duration(200)}
+            exiting={reduced ? undefined : FadeOut.duration(150)}
+          >
             {SUGGESTIONS.map((s) => (
               <Button key={s} title={s} variant="secondary" compact onPress={() => handleSend(s)} />
             ))}
-          </View>
+          </Animated.View>
         )}
         {showFollowUps && (
           <Animated.View entering={reduced ? undefined : FadeIn.delay(400).duration(250)} style={styles.followUpsWrap}>
