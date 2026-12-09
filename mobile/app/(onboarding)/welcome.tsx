@@ -1,114 +1,66 @@
 import { useRouter } from "expo-router";
-import { View, Text, StyleSheet } from "react-native";
-import { Leaf } from "lucide-react-native";
-import { colors, fonts, type as typ, radii, layout } from "../../lib/theme";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Check } from "lucide-react-native";
+import { layout, role, space, text } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { GrovrLogo } from "../../components/GrovrLogo";
+import { LOGO_SIZE, LOGO_TOP } from "../../components/LogoScreen";
 
 const BENEFITS = [
   "Cook with what you've got",
   "Buy only what you need",
-  "Forget about asking \"what's for dinner?\"",
+  "Forget about asking “what’s for dinner?”",
 ] as const;
 
 export default function WelcomeScreen() {
   const router = useRouter();
 
   return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.mark}>
-          <Leaf size={46} strokeWidth={2.75} color={colors.accent2[800]} />
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} bounces={false} showsVerticalScrollIndicator={false}>
+        <View style={styles.logo}>
+          <GrovrLogo size={LOGO_SIZE} animate="welcome" />
         </View>
 
-        <Text style={styles.title}>Your kitchen, simplified.</Text>
-
-        <Text style={styles.body}>
-          Tell us what's in your kitchen and what you like. We'll handle the
-          rest.
-        </Text>
+        <View style={styles.words}>
+          <Text style={[text.hero, styles.center, { color: role.ink }]} accessibilityRole="header">
+            Your kitchen, simplified.
+          </Text>
+          <Text style={[text.body, styles.center, { color: role.muted }]}>
+            Tell us what's in your kitchen and what you like. We'll handle the rest.
+          </Text>
+        </View>
 
         <View style={styles.benefits}>
-          {BENEFITS.map((text, i) => (
-            <View key={text} style={styles.benefitRow}>
-              <View style={styles.benefitCircle}>
-                <Text style={styles.benefitNum}>{i + 1}</Text>
-              </View>
-              <Text style={styles.benefitText}>{text}</Text>
+          {BENEFITS.map((benefit) => (
+            <View key={benefit} style={styles.benefit}>
+              <Check size={22} strokeWidth={2.2} color={role.green} />
+              <Text style={[text.label, { color: role.ink }]}>{benefit}</Text>
             </View>
           ))}
         </View>
-      </View>
+      </ScrollView>
 
       <View style={styles.footer}>
-        <Button
-          title="Let's go"
-          onPress={() => router.push("/(onboarding)/household")}
-        />
+        <Button title="Let's go" onPress={() => router.push("/(onboarding)/household")} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
+  screen: { flex: 1, backgroundColor: role.page },
   content: {
-    flex: 1,
-    justifyContent: "center",
-    paddingTop: 74,
-    paddingHorizontal: 28,
+    flexGrow: 1,
+    paddingTop: LOGO_TOP,
+    paddingHorizontal: layout.screenGutter,
+    paddingBottom: space[6],
   },
-  mark: {
-    width: 96,
-    height: 96,
-    borderRadius: radii.pill,
-    backgroundColor: colors.accent2[200],
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
-  },
-  title: {
-    ...typ.h1,
-    color: colors.text,
-    marginBottom: 16,
-  },
-  body: {
-    fontFamily: fonts.body,
-    fontSize: 16,
-    lineHeight: 25,
-    color: colors.neutral[700],
-    marginBottom: 32,
-  },
-  benefits: {
-    gap: 14,
-  },
-  benefitRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  benefitCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: radii.pill,
-    backgroundColor: colors.cta[200],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  benefitNum: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: colors.cta[800],
-  },
-  benefitText: {
-    fontFamily: fonts.body,
-    fontSize: 15,
-    color: colors.text,
-  },
-  footer: {
-    paddingHorizontal: 28,
-    paddingBottom: 40,
-  },
+  // The space under the logo grows, so the words sit just above the button
+  logo: { alignItems: "center", marginBottom: "auto", paddingBottom: space[8] },
+  words: { gap: space[4], marginBottom: space[8] },
+  center: { textAlign: "center" },
+  benefits: { gap: space[4], alignSelf: "center" },
+  benefit: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  footer: { paddingHorizontal: layout.screenGutter, paddingTop: space[3], paddingBottom: layout.footerBottom },
 });

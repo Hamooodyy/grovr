@@ -7,14 +7,16 @@ interface FieldProps extends Omit<TextInputProps, "style"> {
   label: string;
   /** Clay sentence 8 below the box */
   error?: string;
+  /** Only read aloud, for a box whose meaning is clear from the heading above it */
+  hideLabel?: boolean;
 }
 
 /** Labeled text input: 52 tall, paper fill, outline border, green when focused. */
-export function Field({ label, error, onFocus, onBlur, ...input }: FieldProps) {
+export function Field({ label, error, hideLabel, onFocus, onBlur, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.wrap}>
-      <Text style={[text.smallStrong, styles.label]}>{label}</Text>
+      {hideLabel ? null : <Text style={[text.smallStrong, styles.label]}>{label}</Text>}
       <TextInput
         {...input}
         accessibilityLabel={label}
