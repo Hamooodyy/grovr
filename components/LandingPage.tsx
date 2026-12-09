@@ -1,482 +1,217 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+
+const SUBHEADLINE =
+  "Notes and recipe apps make you start from scratch. Grovr starts from your kitchen.";
+
+const STEPS: { title: string; desc: string }[] = [
+  {
+    title: "Tell Grovr what you have",
+    desc: "Add ingredients to your pantry. Grovr tracks freshness and lets you know what to use soon.",
+  },
+  {
+    title: "Get personalized recipes",
+    desc: "Grovr recommends meals based on what's in your pantry, your preferences, and what needs to be used up.",
+  },
+  {
+    title: "Build your shopping list",
+    desc: "Missing a few ingredients? One tap adds them to your shopping list.",
+  },
+];
+
+const FEATURES: { title: string; desc: string }[] = [
+  {
+    title: "Personalized recipes",
+    desc: "Recommendations based on your pantry, your preferences, and what needs to be used soon.",
+  },
+  {
+    title: "Shopping lists",
+    desc: "One tap to add missing ingredients from any recipe to your grocery list.",
+  },
+  {
+    title: "Smart pantry",
+    desc: "Track what you have. See what's fresh, what's expiring, and what you're running low on.",
+  },
+];
+
+/* Styles follow DESIGN.md: role colors, the Instrument Sans type scale,
+   the 4-point space scale, hairlines instead of boxes, and lipped buttons. */
+const css = `
+  .lp { min-height: 100vh; background: var(--page); color: var(--ink); font-family: var(--font-instrument), sans-serif; }
+
+  /* Type */
+  .t-hero { font-size: 48px; line-height: 50px; font-weight: 500; letter-spacing: -1.6px; }
+  .t-title { font-size: 28px; line-height: 34px; font-weight: 500; letter-spacing: -0.5px; }
+  .t-heading { font-size: 20px; line-height: 26px; font-weight: 600; }
+  .t-body { font-size: 16px; line-height: 24px; font-weight: 400; }
+  .t-small { font-size: 15px; line-height: 21px; font-weight: 400; }
+  .t-small-strong { font-size: 15px; line-height: 21px; font-weight: 600; }
+  .t-muted { color: var(--muted); }
+
+  /* Layout */
+  .lp-wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  .lp-nav {
+    position: sticky; top: 0; z-index: 10; background: var(--page);
+    border-bottom: 1px solid var(--line);
+  }
+  .lp-nav-inner { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+  .lp-hero {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    padding: 96px 24px; max-width: 760px; margin: 0 auto;
+  }
+  .lp-section { padding-top: 48px; padding-bottom: 48px; }
+  .lp-rows { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  .lp-row { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-content: start; padding: 24px 0; border-bottom: 1px solid var(--line); }
+  .lp-row--plain { grid-template-columns: 1fr; gap: 4px; }
+  .lp-row-num { color: var(--green); }
+  .lp-footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
+  .lp-footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; }
+  .lp-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Buttons: fill or border, a darker lip that presses down 2 */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 54px; padding: 8px 20px; border-radius: 12px; border: 1px solid;
+    font: inherit; font-size: 16px; line-height: 22px; font-weight: 600; cursor: pointer;
+    transition: transform 90ms ease, background-color 90ms ease, border-bottom-width 90ms ease;
+  }
+  .btn--compact { min-height: 44px; padding: 8px 14px; font-size: 15px; line-height: 21px; }
+  .btn--primary { background: var(--green); color: var(--page); border-color: var(--green); border-bottom: 3px solid var(--green-pressed); }
+  .btn--primary:active:not(:disabled) { background: var(--green-pressed); border-bottom-width: 1px; transform: translateY(2px); }
+  .btn--secondary { background: var(--paper); color: var(--ink); border-color: var(--outline); border-bottom: 3px solid var(--outline); }
+  .btn--secondary:active:not(:disabled) { background: var(--sand); border-bottom-width: 1px; transform: translateY(2px); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn:focus-visible, .lp-input:focus-visible, .lp-link:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+  /* Input */
+  .lp-input {
+    height: 52px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--outline);
+    background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; width: 100%;
+  }
+  .lp-input::placeholder { color: var(--muted); }
+  .lp-input:focus { border-color: var(--green); outline: none; }
+  .lp-form { width: 100%; max-width: 440px; margin-top: 32px; text-align: left; }
+  .lp-form-row { display: flex; gap: 8px; margin-top: 8px; }
+  .lp-form-row .btn { flex-shrink: 0; }
+
+  @media (min-width: 800px) {
+    .t-hero { font-size: 64px; line-height: 66px; letter-spacing: -2px; }
+    .lp-hero { padding: 128px 24px 96px; }
+    .lp-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; border-top: 1px solid var(--line); }
+    .lp-cols .lp-row { border-bottom: none; }
+  }
+  @media (max-width: 480px) {
+    .lp-form-row { flex-direction: column; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn { transition: none; }
+  }
+`;
 
 export default function LandingPage() {
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  function scrollTo(id: string) {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function scrollToWaitlist() {
+    const el = document.getElementById("waitlist");
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("waitlist-email")?.focus({ preventScroll: true });
   }
-
-  useEffect(() => {
-    const container = scrollRef.current;
-    const nav = document.getElementById("landing-nav");
-    if (!container || !nav) return;
-    const onScroll = () =>
-      nav.classList.toggle("nav-scrolled", container.scrollTop > 10);
-    container.addEventListener("scroll", onScroll);
-    return () => container.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    const reveals = document.querySelectorAll(".lp-reveal");
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const siblings = [
-              ...(entry.target.parentElement?.querySelectorAll(
-                ".lp-reveal:not(.lp-visible)"
-              ) ?? []),
-            ];
-            const idx = siblings.indexOf(entry.target as Element);
-            setTimeout(
-              () => entry.target.classList.add("lp-visible"),
-              idx * 80
-            );
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12 }
-    );
-    reveals.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <>
-      <style>{`
-        .lp-root { scroll-behavior: smooth; }
-
-        /* Nav */
-        #landing-nav {
-          position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-          display: flex; align-items: center; justify-content: space-between;
-          padding: 16px 40px;
-          background: rgba(246,253,248,0.85);
-          backdrop-filter: blur(12px);
-          border-bottom: 1px solid var(--border);
-          transition: box-shadow 0.2s;
-          font-family: var(--font-raleway), sans-serif;
-        }
-        #landing-nav.nav-scrolled { box-shadow: var(--shadow-lg); }
-
-        /* Scroll reveal */
-        .lp-reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.6s ease, transform 0.6s ease; }
-        .lp-reveal.lp-visible { opacity: 1; transform: translateY(0); }
-
-        /* Hero bg effects */
-        .lp-hero::before {
-          content: '';
-          position: absolute; top: -10%; left: 50%; transform: translateX(-50%);
-          width: 900px; height: 700px; border-radius: 50%;
-          background: radial-gradient(ellipse, rgba(22,163,74,0.09) 0%, transparent 70%);
-          pointer-events: none;
-        }
-        .lp-hero::after {
-          content: '';
-          position: absolute; inset: 0;
-          background-image:
-            linear-gradient(var(--border) 1px, transparent 1px),
-            linear-gradient(90deg, var(--border) 1px, transparent 1px);
-          background-size: 40px 40px;
-          opacity: 0.45;
-          pointer-events: none;
-          -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 100%);
-          mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 100%);
-        }
-
-        /* Hero headline animation */
-        @keyframes lp-fadeUp {
-          from { opacity: 0; transform: translateY(16px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        .lp-anim-1 { animation: lp-fadeUp 0.6s 0.1s ease both; }
-        .lp-anim-2 { animation: lp-fadeUp 0.6s 0.2s ease both; }
-        .lp-anim-3 { animation: lp-fadeUp 0.6s 0.3s ease both; }
-
-        /* Step connector */
-        .lp-steps-grid::before {
-          content: '';
-          position: absolute; top: 44px;
-          left: calc(50% / 3 + 16.5%); right: calc(50% / 3 + 16.5%);
-          height: 1.5px;
-          background: linear-gradient(90deg, var(--green) 0%, var(--border) 50%, var(--green) 100%);
-          opacity: 0.4;
-          pointer-events: none;
-        }
-
-        @media (max-width: 700px) {
-          #landing-nav { padding: 14px 20px; }
-          .lp-steps-grid { grid-template-columns: 1fr !important; }
-          .lp-steps-grid::before { display: none; }
-          .lp-savings-card { padding: 36px 24px !important; }
-          .lp-features-grid { grid-template-columns: 1fr 1fr !important; }
-        }
-        @media (max-width: 480px) {
-          .lp-features-grid { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
-
-      <div
-        ref={scrollRef}
-        className="lp-root"
-        style={{
-          overflowY: "auto",
-          height: "100vh",
-          fontFamily: "var(--font-raleway), sans-serif",
-          background: "var(--bg)",
-          color: "var(--text)",
-        }}
-      >
+      <style>{css}</style>
+      <div className="lp">
         {/* ── Nav ── */}
-        <nav id="landing-nav">
-          <a
-            href="#"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              textDecoration: "none",
-            }}
-          >
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                background: "var(--green)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-              }}
-            >
-              <CartIcon size={20} color="white" />
-            </div>
-            <span
-              style={{
-                fontWeight: 800,
-                fontSize: 20,
-                color: "var(--text)",
-                letterSpacing: "-0.02em",
-              }}
-            >
+        <nav className="lp-nav">
+          <div className="lp-wrap lp-nav-inner">
+            <a href="#" className="t-heading" style={{ color: "var(--ink)", textDecoration: "none" }}>
               Grovr
-            </span>
-          </a>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <button
-              onClick={() => scrollTo("how-it-works")}
-              style={{
-                background: "none",
-                border: "none",
-                padding: "10px 18px",
-                borderRadius: 10,
-                fontSize: 14,
-                fontWeight: 600,
-                color: "var(--muted)",
-                cursor: "pointer",
-                fontFamily: "inherit",
-              }}
-            >
-              How it works
-            </button>
-            <button
-              onClick={() => scrollTo("waitlist")}
-              style={{
-                background: "var(--green)",
-                color: "white",
-                border: "none",
-                padding: "11px 22px",
-                borderRadius: 11,
-                fontFamily: "inherit",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
+            </a>
+            <button type="button" className="btn btn--secondary btn--compact" onClick={scrollToWaitlist}>
               Join the waitlist
-              <ChevronIcon />
             </button>
           </div>
         </nav>
 
         {/* ── Hero ── */}
-        <section
-          className="lp-hero"
-          style={{
-            minHeight: "100vh",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            textAlign: "center",
-            padding: "120px 24px 80px",
-            position: "relative",
-            overflow: "hidden",
-          }}
-        >
-          <h1
-            className="lp-anim-1"
-            style={{
-              fontWeight: 800,
-              fontSize: "clamp(38px, 6vw, 72px)",
-              lineHeight: 1.08,
-              letterSpacing: "-0.03em",
-              color: "var(--text)",
-              maxWidth: 820,
-              marginBottom: 24,
-              position: "relative",
-              zIndex: 1,
-            }}
-          >
+        <section className="lp-hero">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" width={112} height={112} style={{ marginBottom: 48 }} />
+          <h1 className="t-hero" style={{ margin: 0 }}>
             Cook from what you already have. Pick up only what&apos;s missing.
           </h1>
-          <p
-            className="lp-anim-2"
-            style={{
-              color: "var(--muted)",
-              fontSize: "clamp(17px, 2vw, 20px)",
-              lineHeight: 1.6,
-              maxWidth: 560,
-              position: "relative",
-              zIndex: 1,
-            }}
-          >
+          <p className="t-body t-muted" style={{ margin: "16px 0 0", maxWidth: 480 }}>
             {SUBHEADLINE}
           </p>
-
-
-          <div
-            id="waitlist"
-            className="lp-anim-3"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              flexWrap: "wrap",
-              justifyContent: "center",
-              position: "relative",
-              zIndex: 1,
-              marginTop: 40,
-            }}
-          >
+          <div id="waitlist" style={{ width: "100%", display: "flex", justifyContent: "center" }}>
             <WaitlistForm />
-            <button
-              onClick={() => scrollTo("how-it-works")}
-              style={{
-                background: "white",
-                color: "var(--text)",
-                border: "1.5px solid var(--border)",
-                padding: "15px 28px",
-                borderRadius: 14,
-                fontFamily: "inherit",
-                fontSize: 16,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                boxShadow: "var(--shadow)",
-              }}
-            >
-              See how it works
-            </button>
           </div>
         </section>
 
         {/* ── How it works ── */}
-        <section
-          id="how-it-works"
-          style={{ padding: "100px 24px", maxWidth: 1100, margin: "0 auto" }}
-        >
-          <p
-            className="lp-reveal"
-            style={{
-              textAlign: "center",
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              color: "var(--green)",
-              marginBottom: 14,
-            }}
-          >
-            How it works
-          </p>
-          <h2
-            className="lp-reveal"
-            style={{
-              fontWeight: 800,
-              fontSize: "clamp(28px, 4vw, 44px)",
-              letterSpacing: "-0.02em",
-              textAlign: "center",
-              color: "var(--text)",
-              marginBottom: 16,
-              lineHeight: 1.15,
-            }}
-          >
+        <section id="how-it-works" className="lp-section lp-wrap">
+          <h2 className="t-title" style={{ margin: 0 }}>
             Three steps to smarter cooking
           </h2>
-          <p
-            className="lp-reveal"
-            style={{
-              textAlign: "center",
-              color: "var(--muted)",
-              fontSize: 17,
-              maxWidth: 480,
-              margin: "0 auto 64px",
-              lineHeight: 1.6,
-            }}
-          >
-            {SUBHEADLINE}
-          </p>
-
-          <div
-            className="lp-steps-grid"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
-              gap: 2,
-              position: "relative",
-            }}
-          >
-            <StepCard
-              index="01"
-              title="Tell Grovr what you have"
-              desc="Add ingredients to your pantry. Grovr tracks freshness and lets you know what to use soon."
-            />
-            <StepCard
-              index="02"
-              title="Get personalized recipes"
-              desc="Grovr recommends meals based on what's in your pantry, your preferences, and what needs to be used up."
-            />
-            <StepCard
-              index="03"
-              title="Build your shopping list"
-              desc="Missing a few ingredients? One tap adds them to your shopping list."
-            />
-          </div>
+          <ol className="lp-rows">
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="lp-row">
+                <span className="t-title lp-row-num" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="t-heading" style={{ margin: 0 }}>
+                    {step.title}
+                  </h3>
+                  <p className="t-body t-muted" style={{ margin: "4px 0 0" }}>
+                    {step.desc}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* ── Features strip ── */}
-        <div style={{ background: "#0e1f14", padding: "80px 24px" }}>
-          <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-            <h2
-              className="lp-reveal"
-              style={{
-                fontWeight: 800,
-                fontSize: "clamp(26px, 3.5vw, 40px)",
-                color: "white",
-                letterSpacing: "-0.02em",
-                marginBottom: 12,
-              }}
-            >
-              Everything you need.
-              <br />
-              Nothing you don&apos;t.
-            </h2>
-            <p
-              className="lp-reveal"
-              style={{
-                color: "rgba(255,255,255,0.5)",
-                fontSize: 16,
-                marginBottom: 48,
-                maxWidth: 440,
-                lineHeight: 1.6,
-              }}
-            >
-              Fast, simple, and actually useful. No bloat.
-            </p>
-            <div
-              className="lp-features-grid"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                gap: 16,
-              }}
-            >
-              <FeatureItem
-                icon={<BarChartIcon color="rgba(255,255,255,0.7)" />}
-                title="Personalized recipes"
-                desc="Recommendations based on your pantry, your preferences, and what needs to be used soon."
-              />
-              <FeatureItem
-                icon={<HeartIcon color="rgba(255,255,255,0.7)" />}
-                title="Shopping lists"
-                desc="One tap to add missing ingredients from any recipe to your grocery list."
-              />
-              <FeatureItem
-                icon={<PinIcon color="rgba(255,255,255,0.7)" />}
-                title="Smart pantry"
-                desc="Track what you have. See what's fresh, what's expiring, and what you're running low on."
-              />
-            </div>
-          </div>
-        </div>
+        {/* ── Features ── */}
+        <section className="lp-section lp-wrap" style={{ paddingBottom: 96 }}>
+          <h2 className="t-title" style={{ margin: 0 }}>
+            Everything you need. Nothing you don&apos;t.
+          </h2>
+          <ul className="lp-rows lp-cols">
+            {FEATURES.map((f) => (
+              <li key={f.title} className="lp-row lp-row--plain">
+                <h3 className="t-heading" style={{ margin: 0 }}>
+                  {f.title}
+                </h3>
+                <p className="t-body t-muted" style={{ margin: 0 }}>
+                  {f.desc}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         {/* ── Footer ── */}
-        <footer
-          style={{
-            background: "#0e1f14",
-            padding: 40,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 16,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                background: "var(--green)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <CartIcon size={18} color="white" />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontWeight: 800,
-                  fontSize: 18,
-                  color: "white",
-                  letterSpacing: "-0.02em",
-                }}
-              >
-                Grovr
-              </div>
-              <div style={{ fontSize: 13, color: "rgba(255,255,255,0.35)", marginTop: 4 }}>
-                Dinner starts in your kitchen.
+        <footer className="lp-footer">
+          <div className="lp-wrap lp-footer-inner">
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/mark.svg" alt="" width={32} height={32} />
+              <div>
+                <div className="t-heading">Grovr</div>
+                <div className="t-small t-muted">Dinner starts in your kitchen.</div>
               </div>
             </div>
-          </div>
-          <div style={{ display: "flex", gap: 24 }}>
-            {["Privacy", "Terms", "Help"].map((link) => (
-              <a
-                key={link}
-                href="#"
-                style={{
-                  fontSize: 13,
-                  color: "rgba(255,255,255,0.4)",
-                  textDecoration: "none",
-                }}
-              >
-                {link}
+            <div style={{ display: "flex", gap: 24 }}>
+              <a href="/privacy" className="t-small lp-link">
+                Privacy
               </a>
-            ))}
+              <a href="#" className="t-small lp-link">
+                Terms
+              </a>
+              <a href="#" className="t-small lp-link">
+                Help
+              </a>
+            </div>
           </div>
         </footer>
       </div>
@@ -484,17 +219,10 @@ export default function LandingPage() {
   );
 }
 
-const SUBHEADLINE =
-  "Notes and recipe apps make you start from scratch. Grovr starts from your kitchen.";
-
-/* ── Sub-components ── */
-
 function WaitlistForm() {
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
-  const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">(
-    "idle"
-  );
+  const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -524,45 +252,31 @@ function WaitlistForm() {
     return (
       <div
         role="status"
-        style={{
-          background: "var(--green-light)",
-          color: "var(--green)",
-          padding: "16px 28px",
-          borderRadius: 14,
-          fontSize: 16,
-          fontWeight: 700,
-        }}
+        style={{ marginTop: 32, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
       >
-        You&apos;re on the list. We&apos;ll email you when Grovr is ready.
+        <CheckIcon />
+        <span className="t-body">You&apos;re on the list. We&apos;ll email you when Grovr is ready.</span>
       </div>
     );
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}
-    >
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+    <form onSubmit={handleSubmit} className="lp-form" noValidate>
+      <label htmlFor="waitlist-email" className="t-small-strong">
+        Email
+      </label>
+      <div className="lp-form-row">
         <input
+          id="waitlist-email"
           type="email"
           required
-          placeholder="you@example.com"
-          aria-label="Email address"
+          autoComplete="email"
+          placeholder="maya@example.com"
+          className="lp-input"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          style={{
-            padding: "15px 18px",
-            borderRadius: 14,
-            border: "1.5px solid var(--border)",
-            fontFamily: "inherit",
-            fontSize: 16,
-            width: 280,
-            maxWidth: "100%",
-            background: "white",
-            color: "var(--text)",
-            boxShadow: "var(--shadow)",
-          }}
+          aria-invalid={status === "error"}
+          aria-describedby={status === "error" ? "waitlist-error" : undefined}
         />
         {/* Honeypot: hidden from people, bots fill it in */}
         <input
@@ -575,28 +289,12 @@ function WaitlistForm() {
           onChange={(e) => setCompany(e.target.value)}
           style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }}
         />
-        <button
-          type="submit"
-          disabled={status === "loading"}
-          style={{
-            background: "var(--green)",
-            color: "white",
-            border: "none",
-            padding: "16px 28px",
-            borderRadius: 14,
-            fontFamily: "inherit",
-            fontSize: 16,
-            fontWeight: 600,
-            cursor: status === "loading" ? "default" : "pointer",
-            opacity: status === "loading" ? 0.7 : 1,
-            boxShadow: "0 4px 20px rgba(22,163,74,0.3)",
-          }}
-        >
-          {status === "loading" ? "Joining…" : "Join the waitlist"}
+        <button type="submit" className="btn btn--primary" disabled={status === "loading"}>
+          {status === "loading" ? "Joining..." : "Join the waitlist"}
         </button>
       </div>
       {status === "error" && (
-        <p role="alert" style={{ color: "#dc2626", fontSize: 14 }}>
+        <p id="waitlist-error" role="alert" className="t-small" style={{ color: "var(--clay)", margin: "8px 0 0" }}>
           {error}
         </p>
       )}
@@ -604,186 +302,10 @@ function WaitlistForm() {
   );
 }
 
-function StepCard({
-  index,
-  title,
-  desc,
-}: {
-  index: string;
-  title: string;
-  desc: string;
-}) {
+function CheckIcon() {
   return (
-    <div
-      className="lp-reveal"
-      style={{
-        background: "white",
-        borderRadius: 20,
-        padding: "32px 28px",
-        border: "1.5px solid var(--border)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 16,
-        position: "relative",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          width: 44,
-          height: 44,
-          borderRadius: 14,
-          background: "var(--green-light)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontWeight: 800, fontSize: 13, color: "var(--green)" }}>
-          {index}
-        </span>
-      </div>
-      <div>
-        <h3
-          style={{
-            fontWeight: 700,
-            fontSize: 20,
-            color: "var(--text)",
-            lineHeight: 1.2,
-            marginBottom: 8,
-          }}
-        >
-          {title}
-        </h3>
-        <p style={{ color: "var(--muted)", fontSize: 15, lineHeight: 1.65 }}>
-          {desc}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function FeatureItem({
-  icon,
-  title,
-  desc,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-}) {
-  return (
-    <div
-      className="lp-reveal"
-      style={{
-        background: "rgba(255,255,255,0.05)",
-        borderRadius: 14,
-        padding: 20,
-        border: "1px solid rgba(255,255,255,0.08)",
-      }}
-    >
-      <div
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: 10,
-          background: "rgba(255,255,255,0.1)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: 12,
-        }}
-      >
-        {icon}
-      </div>
-      <div
-        style={{ fontWeight: 700, fontSize: 14, color: "white", marginBottom: 6 }}
-      >
-        {title}
-      </div>
-      <div style={{ fontSize: 13, color: "rgba(255,255,255,0.45)", lineHeight: 1.55 }}>
-        {desc}
-      </div>
-    </div>
-  );
-}
-
-/* ── Icons ── */
-function CartIcon({
-  size = 24,
-  color = "currentColor",
-}: {
-  size?: number;
-  color?: string;
-}) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <path
-        d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"
-        fill="rgba(255,255,255,0.25)"
-        stroke={color}
-        strokeWidth="1.8"
-      />
-      <path d="M3 6h18" stroke={color} strokeWidth="1.8" />
-      <path
-        d="M16 10a4 4 0 01-8 0"
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M20 6 9 17l-5-5" stroke="var(--sage)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
-
-function ChevronIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-      <path
-        d="m9 18 6-6-6-6"
-        stroke="white"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function HeartIcon({ color = "var(--green)" }: { color?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-      <path
-        d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"
-        stroke={color}
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
-function BarChartIcon({ color = "var(--green)" }: { color?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-      <path
-        d="M18 20V10M12 20V4M6 20v-6"
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function PinIcon({ color = "var(--green)" }: { color?: string }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-      <circle cx="12" cy="10" r="3" stroke={color} strokeWidth="2" />
-      <path
-        d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7Z"
-        stroke={color}
-        strokeWidth="2"
-      />
-    </svg>
-  );
-}
-

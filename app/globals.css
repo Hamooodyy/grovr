@@ -1,25 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --green: #16a34a;
-  --green-mid: #22c55e;
-  --green-light: #dcfce7;
-  --green-xlight: #f0fdf4;
-  --amber: #f59e0b;
-  --amber-light: #fef9ee;
-  --bg: #f6fdf8;
-  --surface: #ffffff;
-  --text: #0e1f14;
-  --muted: #6a7c71;
-  --border: #ddeee4;
-  --sidebar-bg: #0e1f14;
-  --shadow: 0 1px 3px rgba(0, 30, 15, 0.06), 0 4px 12px rgba(0, 30, 15, 0.04);
-  --shadow-lg: 0 4px 24px rgba(0, 30, 15, 0.12);
-  --r: 12px;
-  --r-lg: 20px;
+  /* Grovr design roles: see DESIGN.md section 2 */
+  --page: #f5ead8;
+  --paper: #f9f4ed;
+  --sand: #ebddc5;
+  --outline: #82796a;
+  --ink: #201e1d;
+  --muted: #645c50;
+  --line: rgba(32, 30, 29, 0.16);
+  --green: #3d5a3e;
+  --green-pressed: #2e452f;
+  --mist: #c8d9c9;
+  --clay: #8c491a;
+  --sage: #56633f;
+  --track: #dcd3c4;
+  --faint: #c0b6a5;
 
-  --background: var(--bg);
-  --foreground: var(--text);
+  --background: var(--page);
+  --foreground: var(--ink);
 }
 
 *, *::before, *::after {
@@ -32,9 +31,9 @@ html, body {
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: Arial, sans-serif;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-instrument), Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -70,7 +69,7 @@ p, span, div, label, button, input, textarea, select, h1, h2, h3, h4, h5, h6 {
 /* ── Scrollbar ── */
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 99px; }
 
 /* ── Range slider accent ── */
 input[type="range"] { accent-color: var(--green); cursor: pointer; }
