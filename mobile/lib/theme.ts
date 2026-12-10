@@ -101,7 +101,7 @@ export const radii = {
   round: 999, // icon buttons and radios only
 } as const;
 
-// ── Shadow: the cooking bar only. Buttons get their depth from a lip, see Button ──
+// ── Shadow: the cooking bar and the tab bar only. Buttons get their depth from a lip, see Button ──
 
 const float = {
   shadowColor: colors.neutral[900],
@@ -111,8 +111,18 @@ const float = {
   elevation: 8,
 } as const;
 
+// Softer, for the floating tab bar
+const bar = {
+  shadowColor: colors.neutral[900],
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.1,
+  shadowRadius: 16,
+  elevation: 4,
+} as const;
+
 export const shadows = {
   float,
+  bar,
 } as const;
 
 // ── Type: one family, three weights ──
@@ -146,7 +156,7 @@ export const layout = {
   screenGutter: 24,
   onboardingGutter: 24,
   footerBottom: 40, // clear of the home indicator
-  tabBarHeight: 88,
+  tabBarHeight: 102, // 68 pill + 34 home indicator
   minTapTarget: 44,
   rowHeight: 56,
   rowHeightTwoLine: 68,

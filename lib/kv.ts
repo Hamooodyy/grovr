@@ -23,6 +23,8 @@ export const BURST_PREFIX = "burst:";
 export const DAY_PREFIX = "day:";
 /** Cached "is this item food?" answers, by item name (shared by all users) */
 export const FOOD_PREFIX = "food:";
+/** Cached ingredient lists for "don't eat" entries with no fixed list (shared by all users) */
+export const DIET_PREFIX = "diet:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {

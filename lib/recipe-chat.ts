@@ -7,7 +7,7 @@
 
 import type OpenAI from "openai";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { INGREDIENT_FORMAT_RULES, SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
+import { DIET_RULES, INGREDIENT_FORMAT_RULES, SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
 const MAX_MESSAGES = 12; // most recent turns sent to the AI
 const MAX_USER_CHARS = 1000;
 const MAX_RECIPES = 3;
@@ -135,6 +135,8 @@ VOICE (sound like a friend who cooks, not an assistant):
 
 ${INGREDIENT_FORMAT_RULES}
 
+${DIET_RULES}
+
 ${SAFETY_RULES}`;
 }
 
@@ -166,12 +168,15 @@ export async function runRecipeChat(params: {
   messages: ChatMessage[];
   mealType: string;
   model?: string;
+  /** Extra instruction after the conversation, e.g. a diet retry note */
+  note?: string;
 }): Promise<{ reply: string; recipes: ChatRecipe[] }> {
   const completion = await getOpenAI().chat.completions.create({
     model: params.model ?? RECIPE_MODEL,
     messages: [
       { role: "system", content: buildSystemPrompt(params.ctx, params.mealType) },
       ...toOpenAIMessages(params.messages),
+      ...(params.note ? [{ role: "system" as const, content: params.note }] : []),
     ],
     response_format: {
       type: "json_schema",

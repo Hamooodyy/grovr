@@ -99,9 +99,9 @@ const [fontsLoaded] = useFonts({
 
 **Space.** 4, 8, 12, 16, 24, 32, 48. The screen gutter is always 24. Leave 32 to 40 between sections and 12 from a heading to its content.
 
-**Corners.** 6 for a checkbox, 12 for controls, 16 for cards and photos, 24 for the top of a sheet. Circles are only for icon buttons, radios and the Cook tab. No pills.
+**Corners.** 6 for a checkbox, 12 for controls, 16 for cards and photos, 24 for the top of a sheet. Circles are only for icon buttons, radios and the Cook tab. No pills, except the tab bar itself.
 
-**Shadow.** The cooking bar only. Buttons get depth from a 2-point lip instead.
+**Shadow.** The cooking bar and the tab bar only. Buttons get depth from a 2-point lip instead.
 
 **Icons.** `lucide-react-native`, stroke 1.6, or 2 for the selected tab. Sizes 18, 20, 22 or 24. Outline only. Never an icon inside a tinted circle beside text. Never a typed character (←, ✕, ✓) as an icon. No sparkles for AI.
 
@@ -280,7 +280,7 @@ A grey box labeled "Your photo", "Fridge", "Pantry" or "Spice rack" in the pictu
 Known number of steps: segments, 3 tall (onboarding, Cook mode). Unknown: one line, 3 tall, with a sentence saying what's happening.
 
 ### Tab bar
-88 tall, page color, hairline above. Home, My kitchen (`Refrigerator`), Cook, My list (`ShoppingBasket`), Profile. Cook is a 56 green circle with the cream mark, rising about 20 above the line. Leave 48 under the last thing on the page so nothing hides behind it. Selected is green with a heavier icon and label; no pill behind it.
+A floating bar: 68 tall, fully rounded ends, 16 from the screen edges, sitting just above the home indicator. Page color, hairline outline, soft shadow. Home, My kitchen (`Refrigerator`), Cook, My list (`ShoppingBasket`), Profile. Cook is a 60 green circle with the cream mark, rising about 24 above the bar's top edge. Selected is green with a heavier icon and label, plus a 28 × 3 green marker on the bar's bottom edge below it that slides between tabs; Cook gets no marker, since its circle already stands out. Nothing behind the selected tab. Leave 48 under the last thing on the page so nothing hides behind it.
 
 ### Cooking bar and toast
 Cooking bar: night, 16 corners, 64 tall, 16 from the edges, above the tab bar. Toast: ink, 12 corners, 20 side padding.
@@ -535,7 +535,7 @@ export const radii = {
   /** @deprecated use control. Pills are gone */ pill: 12,
 } as const;
 
-// ── Shadow: the cooking bar only. Buttons get their depth from a lip, see Button ──
+// ── Shadow: the cooking bar and the tab bar only. Buttons get their depth from a lip, see Button ──
 
 const float = {
   shadowColor: colors.neutral[900],
@@ -606,7 +606,7 @@ export const layout = {
   screenGutter: 24,
   onboardingGutter: 24,
   footerBottom: 40, // clear of the home indicator
-  tabBarHeight: 88,
+  tabBarHeight: 102, // 68 pill + 34 home indicator
   minTapTarget: 44,
   rowHeight: 56,
   rowHeightTwoLine: 68,

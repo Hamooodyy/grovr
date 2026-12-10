@@ -29,7 +29,7 @@ export function CookTabButton(props: CookTabButtonProps) {
         <>
           <View style={[styles.circle, pressed && styles.pressed]}>
             {!pressed && <View style={styles.lip} />}
-            <GrovrLogo size={32} color={role.page} />
+            <GrovrLogo size={34} color={role.page} />
           </View>
           <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={[text.caption, { color: selected ? role.green : role.muted }, selected && { fontFamily: fonts.semibold }]}>
             Cook
@@ -40,15 +40,14 @@ export function CookTabButton(props: CookTabButtonProps) {
   );
 }
 
-const SIZE = 56;
+const SIZE = 60;
 
 const styles = StyleSheet.create({
-  // Same 50-tall box as the other tabs, label at the bottom; the circle rises out of it
-  wrapper: { flex: 1, height: 55, alignItems: "center", justifyContent: "flex-end", gap: 4, transform: [{ translateY: 3 }] },
+  // Fills its slot in the pill; the label lines up with the other tabs' labels (12 from the bottom) and the circle rises out of the top
+  wrapper: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 4, paddingBottom: 12 },
   circle: {
     width: SIZE,
     height: SIZE,
-    marginTop: -32,
     borderRadius: SIZE / 2,
     backgroundColor: role.green,
     alignItems: "center",

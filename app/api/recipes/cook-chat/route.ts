@@ -5,6 +5,10 @@ import { parseMessages } from "@/lib/recipe-chat";
 import { runCookChat, type CookRecipe } from "@/lib/cook-chat";
 import { release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
 import { checkMessage, REFUSALS, type Flag } from "@/lib/moderation";
+import { buildDietFilter, generateSafe } from "@/lib/diet-check";
+
+const NO_SAFE_SWAP =
+  "I couldn't find a swap that fits everything you don't eat. You could try leaving it out.";
 
 export const maxDuration = 60;
 
@@ -78,7 +82,17 @@ export async function POST(request: Request) {
 
   try {
     const ctx = await loadRecipeContext(profile);
-    const result = await runCookChat({ ctx, recipe, stepIndex, messages });
+    // A swap with anything they don't eat gets one retry, then is dropped
+    const checked = await generateSafe({
+      filter: await buildDietFilter(ctx),
+      what: "cook swap",
+      clerkUserId: userId,
+      generate: (note) => runCookChat({ ctx, recipe, stepIndex, messages, note }),
+      recipesOf: (r) => (r.swap ? [{ ingredients: r.swap.replacements }] : []),
+    });
+    const result = checked.allRemoved
+      ? { reply: NO_SAFE_SWAP, swap: null }
+      : checked.result;
     const replyFlag = await checkMessage(result.reply, "cook reply", userId);
     if (replyFlag) return refuse(replyFlag);
     return NextResponse.json(result);
