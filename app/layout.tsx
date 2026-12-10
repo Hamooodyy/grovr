@@ -11,9 +11,26 @@ const instrumentSans = Instrument_Sans({
   display: "swap",
 });
 
+const DESCRIPTION = "Cook from what you already have. Pick up only what's missing.";
+
 export const metadata: Metadata = {
+  // Makes the preview image's address absolute, which LinkedIn and others require
+  metadataBase: new URL("https://grovr.app"),
   title: "Grovr",
-  description: "Cook from what you already have. Pick up only what's missing.",
+  description: DESCRIPTION,
+  // The image itself comes from app/opengraph-image.tsx
+  openGraph: {
+    title: "Grovr",
+    description: DESCRIPTION,
+    url: "/",
+    siteName: "Grovr",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Grovr",
+    description: DESCRIPTION,
+  },
 };
 
 export default function RootLayout({

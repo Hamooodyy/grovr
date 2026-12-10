@@ -5,6 +5,8 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/privacy",
+  // Link preview image, fetched by LinkedIn, iMessage and others without signing in
+  "/opengraph-image(.*)",
   "/api(.*)",
 ]);
 
