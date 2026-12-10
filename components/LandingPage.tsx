@@ -1,25 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import GrovrLogo from "@/components/GrovrLogo";
 
 const SUBHEADLINE =
   "Notes and recipe apps make you start from scratch. Grovr starts from your kitchen.";
 
-const STEPS: { title: string; desc: string }[] = [
+const STEPS: { title: string; desc: string; image: string; alt: string; video?: string }[] = [
   {
     title: "Tell Grovr what you have",
     desc: "Add ingredients to your pantry, or simply scan your kitchen. Grovr tracks freshness so you don't have to.",
+    image: "/steps/scan.png",
+    video: "/steps/scan.mp4",
+    alt: "Grovr scanning a photo of a fridge and adding the ingredients it finds to your kitchen",
   },
   {
     title: "Get personalized recipes",
     desc: "Grovr recommends meals based on what's in your pantry, your preferences, and what needs to be used up.",
+    image: "/steps/home.png",
+    video: "/steps/recipes.mp4",
+    alt: "Grovr suggesting a recipe from your pantry, then guiding you through cooking it step by step",
   },
   {
     title: "Build your shopping list",
     desc: "Missing a few ingredients? One tap adds them to your shopping list.",
+    image: "/steps/list.png",
+    alt: "Grovr's My list screen, with missing ingredients grouped by recipe",
   },
 ];
+
+// Screenshot size in public/steps (iPhone screen, scaled down)
+const SHOT_WIDTH = 599;
+const SHOT_HEIGHT = 1298;
 
 /* Styles follow DESIGN.md: role colors, the Instrument Sans type scale,
    the 4-point space scale, hairlines instead of boxes, and lipped buttons. */
@@ -47,9 +60,30 @@ const css = `
     padding: 96px 24px; max-width: 760px; margin: 0 auto;
   }
   .lp-section { padding-top: 48px; padding-bottom: 48px; }
-  .lp-rows { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
-  .lp-row { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-content: start; padding: 24px 0; border-bottom: 1px solid var(--line); }
-  .lp-row-num { color: var(--green); }
+  .lp-steps { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 56px; }
+  .lp-step { display: flex; flex-direction: column; }
+  /* Generic phone frame drawn in CSS: bezel, rounded screen, island, side buttons */
+  .lp-phone {
+    position: relative; width: 100%; max-width: 280px; margin: 0 auto 24px; padding: 9px;
+    border-radius: 48px; background: #1c1c1e;
+    box-shadow: inset 0 0 0 1px #3a3a3c, 0 28px 48px -28px rgba(31, 42, 34, 0.45);
+  }
+  .lp-phone::before, .lp-phone::after {
+    content: ""; position: absolute; width: 3px; border-radius: 2px; background: #2c2c2e;
+  }
+  /* Volume buttons on the left (second one via box-shadow), power button on the right */
+  .lp-phone::before { left: -3px; top: 130px; height: 52px; box-shadow: 0 64px 0 #2c2c2e; }
+  .lp-phone::after { right: -3px; top: 165px; height: 84px; }
+  .lp-phone-screen {
+    position: relative; overflow: hidden; border-radius: 39px;
+    aspect-ratio: ${SHOT_WIDTH} / ${SHOT_HEIGHT}; background: var(--paper);
+  }
+  .lp-phone-media { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .lp-phone-island {
+    position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 1;
+    width: 32%; aspect-ratio: 126 / 37; border-radius: 999px; background: #000;
+  }
+  .lp-step-num { color: var(--green); }
   .lp-footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
   .lp-footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; }
   .lp-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
@@ -83,6 +117,7 @@ const css = `
   @media (min-width: 800px) {
     .t-hero { font-size: 64px; line-height: 66px; letter-spacing: -2px; }
     .lp-hero { padding: 128px 24px 96px; }
+    .lp-steps { grid-template-columns: repeat(3, 1fr); gap: 32px; }
   }
   @media (max-width: 480px) {
     .lp-form-row { flex-direction: column; }
@@ -136,20 +171,32 @@ export default function LandingPage() {
           <h2 className="t-title" style={{ margin: 0 }}>
             Three steps to smarter cooking
           </h2>
-          <ol className="lp-rows">
+          <ol className="lp-steps">
             {STEPS.map((step, i) => (
-              <li key={step.title} className="lp-row">
-                <span className="t-title lp-row-num" aria-hidden="true">
+              <li key={step.title} className="lp-step">
+                <PhoneFrame>
+                  {step.video ? (
+                    <StepVideo src={step.video} poster={step.image} label={step.alt} />
+                  ) : (
+                    <Image
+                      src={step.image}
+                      alt={step.alt}
+                      width={SHOT_WIDTH}
+                      height={SHOT_HEIGHT}
+                      sizes="262px"
+                      className="lp-phone-media"
+                    />
+                  )}
+                </PhoneFrame>
+                <span className="t-title lp-step-num" aria-hidden="true">
                   {i + 1}
                 </span>
-                <div>
-                  <h3 className="t-heading" style={{ margin: 0 }}>
-                    {step.title}
-                  </h3>
-                  <p className="t-body t-muted" style={{ margin: "4px 0 0" }}>
-                    {step.desc}
-                  </p>
-                </div>
+                <h3 className="t-heading" style={{ margin: "4px 0 0" }}>
+                  {step.title}
+                </h3>
+                <p className="t-body t-muted" style={{ margin: "4px 0 0" }}>
+                  {step.desc}
+                </p>
               </li>
             ))}
           </ol>
@@ -264,6 +311,48 @@ function WaitlistForm() {
         </p>
       )}
     </form>
+  );
+}
+
+/* Looping app demo. Starts playing only if the visitor hasn't asked for
+   reduced motion; otherwise the poster screenshot stays put. */
+function StepVideo({ src, poster, label }: { src: string; poster: string; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    video.play().catch(() => {
+      // Autoplay blocked (e.g. low-power mode): the poster stays visible.
+    });
+  }, []);
+
+  return (
+    <video
+      ref={ref}
+      src={src}
+      poster={poster}
+      width={SHOT_WIDTH}
+      height={SHOT_HEIGHT}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      aria-label={label}
+      className="lp-phone-media"
+    />
+  );
+}
+
+function PhoneFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="lp-phone">
+      <div className="lp-phone-screen">
+        <span className="lp-phone-island" aria-hidden="true" />
+        {children}
+      </div>
+    </div>
   );
 }
 
