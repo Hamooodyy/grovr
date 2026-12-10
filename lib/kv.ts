@@ -21,6 +21,8 @@ export const DETAILS_PREFIX = "details:";
 export const BURST_PREFIX = "burst:";
 /** The latest local date each user has sent, so it can't be moved backward */
 export const DAY_PREFIX = "day:";
+/** Cached "is this item food?" answers, by item name (shared by all users) */
+export const FOOD_PREFIX = "food:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
+import { SAFETY_RULES } from "@/lib/recipe-context";
 import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
 
 /**
@@ -71,7 +72,9 @@ RULES:
 - Use only the ingredients listed, plus basics like salt, pepper, oil, and water.
 - Include times and heat levels where they matter (e.g. "over medium heat for 5 minutes").
 - Fit the stated cook time.
-- Plain text, no numbering (the app numbers the steps).`;
+- Plain text, no numbering (the app numbers the steps).
+
+${SAFETY_RULES}`;
 
   const date = await resolveUserDate(userId, localDate);
   const reservation = await reserve("details", userId, date, clientIp(request));

@@ -6,7 +6,7 @@
  */
 
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import type { RecipeContext } from "@/lib/recipe-context";
+import { SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
 import type { ChatMessage } from "@/lib/recipe-chat";
 
 const UNITS = [
@@ -86,7 +86,9 @@ HOW TO ANSWER:
 - If they say they don't have or don't like an ingredient that can simply be left out, say so and leave "swaps" empty.
 - Never suggest foods they hate or anything that breaks their restrictions. Never promise something is safe for an allergy; tell them to check labels.
 - Stick to cooking. For anything else, say briefly that you can only help with the cooking.
-- Sound like a friend in the kitchen: no "Absolutely", "Great question", or "Certainly", and no em dashes.`;
+- Sound like a friend in the kitchen: no "Absolutely", "Great question", or "Certainly", and no em dashes.
+
+${SAFETY_RULES}`;
 }
 
 /** Runs one Cook mode chat turn. Throws if the AI call fails or returns nothing usable. */

@@ -6,6 +6,7 @@ import {
   upsertPantryItem,
   type PantryItemInput,
 } from "@/lib/pantry-upsert";
+import { notFoodResponse, splitFood } from "@/lib/food-check";
 
 const MAX_ITEMS = 60;
 
@@ -31,7 +32,8 @@ function parseItem(raw: unknown): PantryItemInput | null {
  * Adds several confirmed items at once (e.g. after a kitchen photo scan).
  * Uses the same merge rules as POST /api/pantry.
  * Body: { items: Array<{ name: string, quantity: number, unit?: string, category?: PantryCategory }> }
- * Returns: { items, added, merged }
+ * Non-food items are skipped (listed in "skipped"); if every item is non-food: 422 { code: "not_food" }
+ * Returns: { items, added, merged, skipped: string[] }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -66,9 +68,13 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
+  // Non-food items are skipped; if nothing is left, say so
+  const { food, blocked } = await splitFood(parsed as PantryItemInput[]);
+  if (food.length === 0) return notFoodResponse();
+
   // One at a time, so two entries for the same item in this batch merge instead of duplicating
   const results = [];
-  for (const input of parsed as PantryItemInput[]) {
+  for (const input of food) {
     results.push(await upsertPantryItem(profile.id, input));
   }
 
@@ -78,5 +84,6 @@ export async function POST(request: Request) {
     items: [...byId.values()].map(serializeItem),
     added: results.filter((r) => !r.merged).length,
     merged: results.filter((r) => r.merged).length,
+    skipped: blocked,
   });
 }

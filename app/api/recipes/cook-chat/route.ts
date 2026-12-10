@@ -4,6 +4,7 @@ import { loadRecipeContext } from "@/lib/recipe-context";
 import { parseMessages } from "@/lib/recipe-chat";
 import { runCookChat, type CookRecipe } from "@/lib/cook-chat";
 import { release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
+import { checkMessage, REFUSALS, type Flag } from "@/lib/moderation";
 
 export const maxDuration = 60;
 
@@ -67,9 +68,19 @@ export async function POST(request: Request) {
   const refused = limitResponse("cook", reservation);
   if (refused) return refused;
 
+  // A flagged question, or a flagged reply, gets a short refusal and doesn't use up a question
+  const refuse = async (flag: Exclude<Flag, null>) => {
+    await release("cook", userId, date, reservation);
+    return NextResponse.json({ reply: flag === "support" ? REFUSALS.support : REFUSALS.cook, swap: null });
+  };
+  const inputFlag = await checkMessage(messages[messages.length - 1].content, "cook question", userId);
+  if (inputFlag) return refuse(inputFlag);
+
   try {
     const ctx = await loadRecipeContext(profile);
     const result = await runCookChat({ ctx, recipe, stepIndex, messages });
+    const replyFlag = await checkMessage(result.reply, "cook reply", userId);
+    if (replyFlag) return refuse(replyFlag);
     return NextResponse.json(result);
   } catch (err) {
     await release("cook", userId, date, reservation);
