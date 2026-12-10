@@ -2,8 +2,9 @@ import { Tabs } from "expo-router";
 import { Text, View } from "react-native";
 import { House, Refrigerator, ShoppingBasket, User, type LucideIcon } from "lucide-react-native";
 import { CookTabButton } from "../../components/CookTabButton";
+import { FloatingTabBar } from "../../components/FloatingTabBar";
 import { ContinueCookingBar } from "../../components/ContinueCookingBar";
-import { fonts, icons, layout, role, text } from "../../lib/theme";
+import { fonts, icons, role, text } from "../../lib/theme";
 
 const ICON = 24;
 
@@ -25,17 +26,9 @@ export default function TabLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Tabs
+        tabBar={(props) => <FloatingTabBar {...props} />}
         screenOptions={{
           headerShown: false,
-          tabBarStyle: {
-            backgroundColor: role.page,
-            borderTopColor: role.line,
-            borderTopWidth: 1,
-            height: layout.tabBarHeight,
-            paddingTop: 6,
-            paddingHorizontal: 8,
-          },
-          tabBarItemStyle: { flex: 1, gap: 4 },
           sceneStyle: { backgroundColor: role.page },
         }}
       >
