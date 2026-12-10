@@ -11,6 +11,7 @@ import {
   deletePantryItem,
   updatePantryItem,
   type PantryItemResponse,
+  ApiError,
 } from "../../lib/api";
 import { layout, role, space, text } from "../../lib/theme";
 import { Chip } from "../../components/Chip";
@@ -224,6 +225,13 @@ export default function PantryScreen() {
         );
       }
     } catch (err) {
+      if (err instanceof ApiError && err.code === "not_food") {
+        // The sheet would hide the toast, so close it first
+        setShowAdd(false);
+        setNewName("");
+        setToast(err.serverMessage ?? "That doesn't look like something you cook with.");
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Failed to add item";
       Alert.alert("Error", msg);
     } finally {

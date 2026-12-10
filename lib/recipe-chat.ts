@@ -7,7 +7,7 @@
 
 import type OpenAI from "openai";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { INGREDIENT_FORMAT_RULES, type RecipeContext } from "@/lib/recipe-context";
+import { INGREDIENT_FORMAT_RULES, SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
 const MAX_MESSAGES = 12; // most recent turns sent to the AI
 const MAX_USER_CHARS = 1000;
 const MAX_RECIPES = 3;
@@ -133,7 +133,9 @@ VOICE (sound like a friend who cooks, not an assistant):
 - You can't change their kitchen, shopping list, or cookbook. If they ask, tell them to open a recipe to save it or add missing ingredients to their list.
 - For food allergies, always return recipes that leave out the allergen (e.g. peanut-free noodles with a sesame or sunflower sauce), but never promise they're safe: remind them in "reply" to check every label for the allergen and cross-contact.
 
-${INGREDIENT_FORMAT_RULES}`;
+${INGREDIENT_FORMAT_RULES}
+
+${SAFETY_RULES}`;
 }
 
 /** Turns the app's conversation into OpenAI messages, noting which recipes were shown. */

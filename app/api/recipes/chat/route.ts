@@ -3,6 +3,7 @@ import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { loadRecipeContext } from "@/lib/recipe-context";
 import { mealTypeFor, parseMessages, runRecipeChat } from "@/lib/recipe-chat";
 import { getQuota, release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
+import { checkMessage, REFUSALS, type Flag } from "@/lib/moderation";
 
 // Chat replies are kept small (no instructions) so they come back in seconds, not 20-35s
 export const maxDuration = 60;
@@ -50,6 +51,15 @@ export async function POST(request: Request) {
   const refused = limitResponse("chat", reservation);
   if (refused) return refused;
 
+  // A flagged message, or a flagged reply, gets a short refusal and doesn't use up a message
+  const refuse = async (flag: Exclude<Flag, null>) => {
+    await release("chat", userId, date, reservation);
+    const { remaining } = await getQuota("chat", userId, date);
+    return NextResponse.json({ reply: flag === "support" ? REFUSALS.support : REFUSALS.chat, recipes: [], remaining });
+  };
+  const inputFlag = await checkMessage(messages[messages.length - 1].content, "chat message", userId);
+  if (inputFlag) return refuse(inputFlag);
+
   try {
     const ctx = await loadRecipeContext(profile);
     const { reply, recipes } = await runRecipeChat({
@@ -57,6 +67,8 @@ export async function POST(request: Request) {
       messages,
       mealType: mealTypeFor(body.localHour),
     });
+    const replyFlag = await checkMessage(reply, "chat reply", userId);
+    if (replyFlag) return refuse(replyFlag);
 
     const { remaining } = await getQuota("chat", userId, date);
     return NextResponse.json({ reply, recipes, remaining });

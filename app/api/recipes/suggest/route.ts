@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { INGREDIENT_FORMAT_RULES, loadRecipeContext } from "@/lib/recipe-context";
+import { INGREDIENT_FORMAT_RULES, loadRecipeContext, SAFETY_RULES } from "@/lib/recipe-context";
 import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
 
 // gpt-6-luna takes ~20-35s for a 4-recipe batch, so allow up to 60s on Vercel
@@ -90,6 +90,8 @@ ${pantryList.length === 0 ? `- The kitchen is empty, so ALL ${recipeCount} recip
 `}- Vary proteins, cuisines, and cooking styles across all ${recipeCount} recipes
 
 ${INGREDIENT_FORMAT_RULES}
+
+${SAFETY_RULES}
 
 Return ONLY valid JSON matching this schema:
 {

@@ -66,8 +66,10 @@ export default function PrivacyPage() {
         <li>
           <strong>OpenAI</strong> to generate recipe suggestions and to identify ingredients in
           kitchen photos you scan. Your kitchen items, preferences, and recipe feedback are sent to
-          OpenAI when recipes are generated, and a kitchen photo is sent when you scan one. Your
-          email address is not. OpenAI handles this data under its API data policies, which do not
+          OpenAI when recipes are generated, and a kitchen photo is sent when you scan one. Messages
+          you send in the recipe chat and in Cook mode are sent to OpenAI to answer them, and are
+          screened by OpenAI&apos;s safety checks. Names of items you add to your kitchen or
+          shopping list are sent to confirm they&apos;re food. Your email address is not. OpenAI handles this data under its API data policies, which do not
           use it to train their models but may keep it for a limited time to monitor for abuse.
         </li>
         <li>

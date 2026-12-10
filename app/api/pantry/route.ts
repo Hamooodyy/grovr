@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { isPantryCategory, serializeItem, upsertPantryItem } from "@/lib/pantry-upsert";
+import { isFood, notFoodResponse } from "@/lib/food-check";
 
 /**
  * GET /api/pantry
@@ -58,6 +59,8 @@ export async function POST(request: Request) {
   if (body.quantity == null || typeof body.quantity !== "number" || body.quantity <= 0) {
     return NextResponse.json({ error: "Quantity is required" }, { status: 400 });
   }
+
+  if (!(await isFood(name))) return notFoodResponse();
 
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;

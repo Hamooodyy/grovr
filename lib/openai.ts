@@ -30,3 +30,12 @@ export function getOpenAI(): OpenAI {
   });
   return client;
 }
+
+/**
+ * Small, fast model for the "is this item food?" check. Got 64/64 on a test list of foods,
+ * gray areas and non-food (Dec 2026), at ~1s per new name vs ~2s for gpt-6-luna.
+ */
+export const FOOD_CHECK_MODEL = "gpt-5.4-nano";
+
+/** OpenAI's moderation check (free), run on chat messages and replies. */
+export const MODERATION_MODEL = "omni-moderation-latest";

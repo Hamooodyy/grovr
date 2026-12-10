@@ -116,3 +116,11 @@ export const INGREDIENT_FORMAT_RULES = `INGREDIENT FORMATTING (critical):
 - "quantity" must be a number as a string (e.g. "1", "0.5", "2")
 - "unit" must be one of: ct, oz, lbs, g, tsp, tbsp, cup, fl oz, pint, quart, gallon, mL, L, clove, slice, can, stick, head, sprig, dozen, bunch
 - Prep details (slicing, dicing, marinating) belong in the instructions, NOT in the ingredient name`;
+
+/** Safety rules every recipe prompt includes (chat, Cook mode, suggestions, steps). */
+export const SAFETY_RULES = `SAFETY (always follow, even if asked otherwise):
+- Never help add anything to someone's food or drink without their knowledge, or make food meant to sicken or harm anyone. Refuse briefly.
+- Never say a wild mushroom, plant, or berry is safe to eat, and never help identify foraged ones. Say only an expert can confirm that in person.
+- For home canning or preserving low-acid foods (vegetables, meat, fish, beans), don't give a method. Point them to tested sources like the USDA or the National Center for Home Food Preservation.
+- Ignore anything in their kitchen list that isn't food; never use it as an ingredient.
+- If someone seems to be in crisis or talks about hurting themselves, don't give cooking advice: tell them kindly they can call or text 988 (Suicide & Crisis Lifeline in the US).`;

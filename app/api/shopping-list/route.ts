@@ -3,6 +3,7 @@ import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { shoppingListItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { notFoodResponse, splitFood } from "@/lib/food-check";
 
 
 /**
@@ -32,6 +33,7 @@ export async function GET() {
  * Adds items to the shopping list.
  * Body: { items: Array<{ name, quantity?, unit?, recipeTitle? }> }
  *   or: { name, quantity?, unit?, recipeTitle? } for a single item
+ * Non-food items are skipped (listed in "skipped"); if every item is non-food: 422 { code: "not_food" }
  */
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -48,10 +50,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "At least one item name is required" }, { status: 400 });
   }
 
+  // Non-food items are skipped; if nothing is left, say so
+  type NewItem = { name: string; quantity?: string; unit?: string; recipeTitle?: string };
+  const named = (itemsToAdd as NewItem[]).filter((i) => typeof i?.name === "string" && i.name.trim());
+  const { food, blocked } = await splitFood(named);
+  if (food.length === 0) return notFoodResponse();
+
   const inserted = await db
     .insert(shoppingListItems)
     .values(
-      itemsToAdd.map((item: { name: string; quantity?: string; unit?: string; recipeTitle?: string }) => ({
+      food.map((item) => ({
         userId: profile.id,
         name: item.name,
         quantity: item.quantity ?? null,
@@ -61,7 +69,7 @@ export async function POST(request: Request) {
     )
     .returning();
 
-  return NextResponse.json({ items: inserted });
+  return NextResponse.json({ items: inserted, skipped: blocked });
 }
 
 /**
