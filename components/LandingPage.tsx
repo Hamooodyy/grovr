@@ -262,12 +262,12 @@ function WaitlistForm() {
 
   if (status === "done") {
     return (
-      <div
-        role="status"
-        style={{ marginTop: 32, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-      >
-        <CheckIcon />
-        <span className="t-body">You&apos;re on the list. We&apos;ll email you when Grovr is ready.</span>
+      <div style={{ marginTop: 32, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <CheckIcon />
+          <span className="t-body">You&apos;re on the list. We&apos;ll email you when Grovr is ready.</span>
+        </div>
+        <ShareCta />
       </div>
     );
   }
@@ -342,6 +342,51 @@ function StepVideo({ src, poster, label }: { src: string; poster: string; label:
       aria-label={label}
       className="lp-phone-media"
     />
+  );
+}
+
+const SHARE_URL = "https://grovr.app/?ref=share";
+const SHARE_TEXT =
+  "I just joined the waitlist for Grovr. It tells you what to cook from what's already in your kitchen:";
+
+/* After signing up: nudge people to pass Grovr on. Uses the device's share
+   sheet where there is one (phones, Safari), otherwise copies the link. */
+function ShareCta() {
+  const [copied, setCopied] = useState(false);
+
+  async function handleShare() {
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "Grovr", text: SHARE_TEXT, url: SHARE_URL });
+      } catch {
+        // Closing the share sheet throws; nothing to do.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${SHARE_TEXT} ${SHARE_URL}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard blocked: leave the button as is.
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 32, paddingTop: 24, borderTop: "1px solid var(--line)", maxWidth: 440, width: "100%" }}>
+      <p className="t-heading" style={{ margin: 0, textWrap: "balance" }}>
+        Know someone who&apos;s always asking &ldquo;what&apos;s for dinner?&rdquo;
+      </p>
+      <p className="t-body t-muted" style={{ margin: "4px 0 0", textWrap: "balance" }}>
+        Send them Grovr, so they can cook from what they already have.
+      </p>
+      <button type="button" className="btn btn--secondary" style={{ marginTop: 16 }} onClick={handleShare}>
+        {copied ? "Link copied" : "Share Grovr"}
+      </button>
+      <span role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+        {copied ? "Link copied to clipboard" : ""}
+      </span>
+    </div>
   );
 }
 
