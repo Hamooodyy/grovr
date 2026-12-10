@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { INGREDIENT_FORMAT_RULES, loadRecipeContext, SAFETY_RULES } from "@/lib/recipe-context";
+import { DIET_RULES, INGREDIENT_FORMAT_RULES, loadRecipeContext, SAFETY_RULES } from "@/lib/recipe-context";
 import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
+import { buildDietFilter, generateSafe } from "@/lib/diet-check";
 
 // gpt-6-luna takes ~20-35s for a 4-recipe batch, so allow up to 60s on Vercel
 export const maxDuration = 60;
@@ -91,6 +92,8 @@ ${pantryList.length === 0 ? `- The kitchen is empty, so ALL ${recipeCount} recip
 
 ${INGREDIENT_FORMAT_RULES}
 
+${DIET_RULES}
+
 ${SAFETY_RULES}
 
 Return ONLY valid JSON matching this schema:
@@ -116,24 +119,30 @@ Return ONLY valid JSON matching this schema:
   if (refused) return refused;
 
   try {
-    const completion = await getOpenAI().chat.completions.create({
-      model: RECIPE_MODEL,
-      messages: [{ role: "user", content: prompt }],
-      response_format: { type: "json_object" },
-      temperature: 1.0,
-      // Fastest thinking level Luna supports; the token budget includes its hidden reasoning
-      reasoning_effort: "low",
-      max_completion_tokens: recipeCount === 1 ? 2000 : 6000,
+    // Recipes with anything they don't eat are dropped. No retry: a batch takes 20-35s,
+    // and a second one could run past Vercel's 60s limit
+    const checked = await generateSafe({
+      filter: await buildDietFilter({ dislikes, restrictions }),
+      what: "suggestions",
+      clerkUserId: userId,
+      retry: false,
+      generate: async () => {
+        const completion = await getOpenAI().chat.completions.create({
+          model: RECIPE_MODEL,
+          messages: [{ role: "user", content: prompt }],
+          response_format: { type: "json_object" },
+          temperature: 1.0,
+          // Fastest thinking level Luna supports; the token budget includes its hidden reasoning
+          reasoning_effort: "low",
+          max_completion_tokens: recipeCount === 1 ? 2000 : 6000,
+        });
+        const content = completion.choices[0]?.message?.content;
+        if (!content) throw new Error("No response from AI");
+        return JSON.parse(content) as { recipes?: Array<{ ingredients?: Array<{ name?: unknown }>; instructions?: unknown }> };
+      },
+      recipesOf: (r) => (Array.isArray(r.recipes) ? r.recipes : []),
     });
-
-    const content = completion.choices[0]?.message?.content;
-    if (!content) {
-      await release("suggest", userId, date, reservation);
-      return NextResponse.json({ error: "No response from AI" }, { status: 500 });
-    }
-
-    const parsed = JSON.parse(content);
-    return NextResponse.json(parsed);
+    return NextResponse.json({ ...checked.result, recipes: checked.recipes });
   } catch (err) {
     await release("suggest", userId, date, reservation);
     console.error("Recipe suggestion error:", err);

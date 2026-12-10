@@ -4,6 +4,7 @@ import { loadRecipeContext } from "@/lib/recipe-context";
 import { mealTypeFor, parseMessages, runRecipeChat } from "@/lib/recipe-chat";
 import { getQuota, release, reserve, resolveUserDate, clientIp, limitResponse } from "@/lib/daily-limit";
 import { checkMessage, REFUSALS, type Flag } from "@/lib/moderation";
+import { buildDietFilter, generateSafe, NO_SAFE_MATCH } from "@/lib/diet-check";
 
 // Chat replies are kept small (no instructions) so they come back in seconds, not 20-35s
 export const maxDuration = 60;
@@ -62,11 +63,16 @@ export async function POST(request: Request) {
 
   try {
     const ctx = await loadRecipeContext(profile);
-    const { reply, recipes } = await runRecipeChat({
-      ctx,
-      messages,
-      mealType: mealTypeFor(body.localHour),
+    // Recipes with anything they don't eat get one retry, then are dropped
+    const checked = await generateSafe({
+      filter: await buildDietFilter(ctx),
+      what: "chat recipes",
+      clerkUserId: userId,
+      generate: (note) => runRecipeChat({ ctx, messages, mealType: mealTypeFor(body.localHour), note }),
+      recipesOf: (r) => r.recipes,
     });
+    const recipes = checked.recipes;
+    const reply = checked.allRemoved ? NO_SAFE_MATCH : checked.result.reply;
     const replyFlag = await checkMessage(reply, "chat reply", userId);
     if (replyFlag) return refuse(replyFlag);
 

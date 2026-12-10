@@ -6,7 +6,7 @@
  */
 
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
+import { DIET_RULES, SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
 import type { ChatMessage } from "@/lib/recipe-chat";
 
 const UNITS = [
@@ -88,6 +88,8 @@ HOW TO ANSWER:
 - Stick to cooking. For anything else, say briefly that you can only help with the cooking.
 - Sound like a friend in the kitchen: no "Absolutely", "Great question", or "Certainly", and no em dashes.
 
+${DIET_RULES}
+
 ${SAFETY_RULES}`;
 }
 
@@ -98,12 +100,15 @@ export async function runCookChat(params: {
   stepIndex: number;
   messages: ChatMessage[];
   model?: string;
+  /** Extra instruction after the conversation, e.g. a diet retry note */
+  note?: string;
 }): Promise<{ reply: string; swap: CookSwap | null }> {
   const completion = await getOpenAI().chat.completions.create({
     model: params.model ?? RECIPE_MODEL,
     messages: [
       { role: "system", content: buildSystemPrompt(params.ctx, params.recipe, params.stepIndex) },
       ...params.messages.map((m) => ({ role: m.role, content: m.content })),
+      ...(params.note ? [{ role: "system" as const, content: params.note }] : []),
     ],
     response_format: {
       type: "json_schema",

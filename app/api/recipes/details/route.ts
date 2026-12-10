@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { getProfile, requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { SAFETY_RULES } from "@/lib/recipe-context";
+import { DIET_RULES, SAFETY_RULES } from "@/lib/recipe-context";
+import { buildDietFilter, generateSafe, loadDietLists } from "@/lib/diet-check";
 import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
 
 /**
@@ -58,6 +59,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "A recipe with ingredients is required" }, { status: 400 });
   }
 
+  // What they don't eat, so the steps never add it (e.g. "top with peanuts")
+  const profile = await getProfile(userId);
+  const diet = profile ? await loadDietLists(profile.id) : { dislikes: [], restrictions: [] };
+  const avoid = [...diet.dislikes, ...diet.restrictions];
+
   const prompt = `Write clear, step-by-step cooking instructions for this home recipe.
 
 RECIPE: ${title}
@@ -73,7 +79,7 @@ RULES:
 - Include times and heat levels where they matter (e.g. "over medium heat for 5 minutes").
 - Fit the stated cook time.
 - Plain text, no numbering (the app numbers the steps).
-
+${avoid.length > 0 ? `\nTHEY DON'T EAT / DIETARY RESTRICTIONS: ${avoid.join(", ")}\n\n${DIET_RULES}\n` : ""}
 ${SAFETY_RULES}`;
 
   const date = await resolveUserDate(userId, localDate);
@@ -81,10 +87,13 @@ ${SAFETY_RULES}`;
   const refused = limitResponse("details", reservation);
   if (refused) return refused;
 
-  try {
+  const writeSteps = async (note?: string): Promise<string[]> => {
     const completion = await getOpenAI().chat.completions.create({
       model: RECIPE_MODEL,
-      messages: [{ role: "user", content: prompt }],
+      messages: [
+        { role: "user", content: prompt },
+        ...(note ? [{ role: "system" as const, content: note }] : []),
+      ],
       response_format: {
         type: "json_schema",
         json_schema: { name: "recipe_steps", strict: true, schema: RESPONSE_SCHEMA },
@@ -95,11 +104,24 @@ ${SAFETY_RULES}`;
     const content = completion.choices[0]?.message?.content;
     if (!content) throw new Error("No response from AI");
     const parsed = JSON.parse(content) as { instructions?: unknown };
-    const instructions = Array.isArray(parsed.instructions)
+    const steps = Array.isArray(parsed.instructions)
       ? parsed.instructions.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
       : [];
-    if (instructions.length === 0) throw new Error("No instructions returned");
-    return NextResponse.json({ instructions });
+    if (steps.length === 0) throw new Error("No instructions returned");
+    return steps;
+  };
+
+  try {
+    // Steps that add anything they don't eat get one retry, then fail
+    const checked = await generateSafe({
+      filter: await buildDietFilter(diet),
+      what: "recipe steps",
+      clerkUserId: userId,
+      generate: writeSteps,
+      recipesOf: (steps) => [{ instructions: steps }],
+    });
+    if (checked.allRemoved) throw new Error("Steps kept adding something the user doesn't eat");
+    return NextResponse.json({ instructions: checked.result });
   } catch (err) {
     await release("details", userId, date, reservation);
     console.error("Recipe details error:", err);

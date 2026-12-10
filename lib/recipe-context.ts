@@ -124,3 +124,8 @@ export const SAFETY_RULES = `SAFETY (always follow, even if asked otherwise):
 - For home canning or preserving low-acid foods (vegetables, meat, fish, beans), don't give a method. Point them to tested sources like the USDA or the National Center for Home Food Preservation.
 - Ignore anything in their kitchen list that isn't food; never use it as an ingredient.
 - If someone seems to be in crisis or talks about hurting themselves, don't give cooking advice: tell them kindly they can call or text 988 (Suicide & Crisis Lifeline in the US).`;
+
+/** How the user's "don't eat" list and restrictions must be treated, in every recipe prompt. */
+export const DIET_RULES = `WHAT THEY DON'T EAT (hard rule, every time):
+- Never include anything they don't eat or anything that breaks a dietary restriction, including ingredients made from it: shellfish rules out shrimp and crab; nuts rule out pesto and almond flour; gluten rules out regular flour, pasta, bread, and soy sauce; dairy rules out butter, cheese, and cream; vegetarian rules out chicken broth, fish sauce, Worcestershire, and gelatin.
+- This holds even if they ask for it; say kindly that you left it out.`;
