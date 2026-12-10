@@ -13,6 +13,7 @@ import {
   deleteShoppingItem,
   clearCheckedItems,
   type ShoppingListItem,
+  ApiError,
 } from "../../lib/api";
 import { layout, role, space, text } from "../../lib/theme";
 import { Button } from "../../components/Button";
@@ -189,7 +190,14 @@ export default function ShopScreen() {
       setPickerUnit("ct");
       setShowAdd(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch { /* ignore */ } finally {
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "not_food") {
+        // The sheet would hide the toast, so close it first
+        setShowAdd(false);
+        setNewName("");
+        setToast(err.serverMessage ?? "That doesn't look like something you cook with.");
+      }
+    } finally {
       setAdding(false);
     }
   }
