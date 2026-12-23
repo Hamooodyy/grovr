@@ -10,6 +10,8 @@ interface CheckRowProps {
   amount?: string;
   checked: boolean;
   onToggle: () => void;
+  /** A muted second line under the name, e.g. "Added by Sam"; struck through with the name when checked */
+  detail?: string;
   /** After the amount, only while checked (Add more) */
   trail?: React.ReactNode;
 }
@@ -18,7 +20,7 @@ interface CheckRowProps {
  * A My list row: square checkbox, name, amount. Checking it fills the box (120 ms), then a line
  * draws through the name (250 ms). Unchecking undoes it at once.
  */
-export function CheckRow({ label, amount, checked, onToggle, trail }: CheckRowProps) {
+export function CheckRow({ label, amount, checked, onToggle, trail, detail }: CheckRowProps) {
   const reduced = useReducedMotion();
   const fill = useSharedValue(checked ? 1 : 0);
   const strike = useSharedValue(checked ? 1 : 0);
@@ -47,7 +49,7 @@ export function CheckRow({ label, amount, checked, onToggle, trail }: CheckRowPr
     <Pressable
       onPress={onToggle}
       accessibilityRole="checkbox"
-      accessibilityLabel={amount ? `${label}, ${amount}` : label}
+      accessibilityLabel={[label, amount, detail].filter(Boolean).join(", ")}
       accessibilityState={{ checked }}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: role.sand }]}
     >
@@ -68,6 +70,14 @@ export function CheckRow({ label, amount, checked, onToggle, trail }: CheckRowPr
           </Text>
           <Animated.View style={[styles.strike, line]} />
         </View>
+        {detail ? (
+          <Text
+            style={[text.small, { color: role.muted }, checked && styles.struck]}
+            numberOfLines={1}
+          >
+            {detail}
+          </Text>
+        ) : null}
       </View>
       {amount ? (
         <Text style={[text.small, styles.amount]} numberOfLines={1}>
@@ -104,5 +114,6 @@ const styles = StyleSheet.create({
   labelWrap: { flex: 1, alignItems: "flex-start" },
   labelInner: { maxWidth: "100%", justifyContent: "center" },
   strike: { position: "absolute", left: 0, height: 1.5, top: 11, backgroundColor: role.muted },
+  struck: { textDecorationLine: "line-through" },
   amount: { color: role.muted, fontVariant: ["tabular-nums"] },
 });

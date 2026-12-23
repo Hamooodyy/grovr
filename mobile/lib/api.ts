@@ -481,6 +481,8 @@ export interface ShoppingListItem {
   checked: boolean;
   recipeTitle: string | null;
   createdAt: string;
+  /** Who put it on the list (shared households show "Added by Sam") */
+  addedByProfileId?: number | null;
 }
 
 export async function getShoppingList(

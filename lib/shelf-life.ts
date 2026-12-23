@@ -10,7 +10,7 @@
 
 import { FOOD_CHECK_MODEL, getOpenAI } from "@/lib/openai";
 import { getShelfLifeDays, knownShelfLifeDays } from "@/lib/freshness";
-import { kvGet, kvSet, SHELF_PREFIX } from "@/lib/kv";
+import { kvGetMany, kvSet, SHELF_PREFIX } from "@/lib/kv";
 import type { PantryCategory } from "@/lib/types";
 
 const CACHE_TTL_SECONDS = 180 * 24 * 60 * 60;
@@ -166,7 +166,8 @@ export async function estimateShelfLives(items: ShelfLifeItem[]): Promise<Map<st
     if (hit) answers.set(key, hit);
     else notInMemory.push([key, item]);
   }
-  const cached = await Promise.all(notInMemory.map(([key]) => kvGet<unknown>(`${SHELF_PREFIX}${key}`)));
+  // One cache command for all of them: the kitchen reloads every 10 seconds while open
+  const cached = await kvGetMany<unknown>(notInMemory.map(([key]) => `${SHELF_PREFIX}${key}`));
   const unknown: Array<[string, ShelfLifeItem]> = [];
   notInMemory.forEach(([key, item], i) => {
     const hit = cached[i];

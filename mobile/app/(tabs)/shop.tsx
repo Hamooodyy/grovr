@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { ActivityIndicator, LayoutAnimation, Pressable, SectionList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, LayoutAnimation, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
 import { Check, Plus } from "lucide-react-native";
@@ -24,6 +24,9 @@ import { Sheet } from "../../components/Sheet";
 import { WheelPicker } from "../../components/WheelPicker";
 import { useCookingBarSpace } from "../../components/ContinueCookingBar";
 import { usePreview } from "../../lib/dev-preview";
+import { useLiveRefresh } from "../../lib/live-refresh";
+import { useHouseholdMembers } from "../../lib/use-household";
+import { memberFirstName, sharedWith } from "../../components/household/names";
 
 // Development previews only: the list in the design
 const SAMPLE: ShoppingListItem[] = [
@@ -106,6 +109,19 @@ export default function ShopScreen() {
       setLoading(false);
     }
   }, []);
+
+  // Shared household: "Shared with Sam", "Added by Sam", and others' changes every 10 seconds
+  const { members, others } = useHouseholdMembers();
+  const { refreshing, onRefresh } = useLiveRefresh(
+    fetchItems,
+    leaving.length > 0 || showAdd || !!extraItem || !!doneSection
+  );
+  const addedBy = (item: ShoppingListItem): string | undefined => {
+    if (item.addedByProfileId == null) return undefined;
+    const who = members.find((m) => m.profileId === item.addedByProfileId);
+    return who && !who.isMe ? `Added by ${memberFirstName(who)}` : undefined;
+  };
+  const sharedLine = sharedWith(others);
 
   useFocusEffect(
     useCallback(() => {
@@ -332,6 +348,7 @@ export default function ShopScreen() {
             amount={amount}
             checked={item.checked}
             onToggle={() => handleToggle(item)}
+            detail={addedBy(item)}
             trail={<Button title="Add more" variant="secondary" small onPress={() => openBoughtExtra(item)} />}
           />
         </Swipeable>
@@ -363,9 +380,12 @@ export default function ShopScreen() {
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <Text style={[text.title, styles.title]} accessibilityRole="header">
-          My list
-        </Text>
+        <View style={styles.titleWrap}>
+          <Text style={[text.title, { color: role.ink }]} accessibilityRole="header">
+            My list
+          </Text>
+          {sharedLine ? <Text style={[text.small, { color: role.muted }]}>{sharedLine}</Text> : null}
+        </View>
         <Button
           title="Add"
           compact
@@ -390,8 +410,9 @@ export default function ShopScreen() {
           sections={sections}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
-          // Redraw rows when some start leaving, so their animation runs
-          extraData={leaving}
+          // Redraw rows when some start leaving (their animation runs) or the household loads ("Added by")
+          extraData={[leaving, members]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={role.green} />}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => {
             const allChecked = section.data.length > 0 && section.data.every((i) => i.checked);
@@ -513,6 +534,7 @@ const styles = StyleSheet.create({
     paddingBottom: space[6],
   },
   title: { flex: 1, color: role.ink },
+  titleWrap: { flex: 1, gap: 2 },
   listContent: { paddingHorizontal: layout.screenGutter },
   sectionHeader: {
     minHeight: 52, // 44 for the heading or button, plus 8 below

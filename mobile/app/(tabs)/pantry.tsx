@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
 import { Camera, ChevronRight, Plus } from "lucide-react-native";
 import {
@@ -26,6 +26,9 @@ import { PantryEditSheet } from "../../components/PantryEditSheet";
 import { QUANTITIES, UNITS } from "../../lib/pantry-options";
 import { takeFlash } from "../../lib/flash";
 import { usePreview } from "../../lib/dev-preview";
+import { useLiveRefresh } from "../../lib/live-refresh";
+import { useHouseholdMembers } from "../../lib/use-household";
+import { sharedWith } from "../../components/household/names";
 import { endCook, getCookSession, startCook, startTimer, updateCook } from "../../lib/cook-session";
 
 const CATEGORY_ORDER = ["fridge", "spice", "pantry"] as const;
@@ -123,6 +126,11 @@ export default function PantryScreen() {
       setLoading(false);
     }
   }, []);
+
+  // Shared household: "Shared with Sam and Alex", and others' changes every 10 seconds
+  const { others } = useHouseholdMembers();
+  const sharedLine = sharedWith(others);
+  const { refreshing, onRefresh } = useLiveRefresh(fetchItems, showAdd || editingItem !== null);
 
   useFocusEffect(
     useCallback(() => {
@@ -310,6 +318,7 @@ export default function PantryScreen() {
             }}
           />
         </View>
+        {sharedLine ? <Text style={[text.small, styles.shared]}>{sharedLine}</Text> : null}
         <Tabs
           items={CATEGORY_ORDER.map((cat) => ({ key: cat, label: CATEGORY_META[cat].label }))}
           selected={activeTab as (typeof CATEGORY_ORDER)[number]}
@@ -328,6 +337,7 @@ export default function PantryScreen() {
         <FlatList
           data={filteredItems}
           keyExtractor={(item) => String(item.id)}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={role.green} />}
           contentContainerStyle={[styles.listContent, { paddingBottom: space[12] + barSpace }]}
           renderItem={({ item }) => {
             const st = STATUS_WORD[item.status] ?? STATUS_WORD.fresh;
@@ -412,6 +422,8 @@ const styles = StyleSheet.create({
   // Wraps at large text sizes, so the buttons drop below the title rather than squeezing it
   headerTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   title: { flexGrow: 1, flexShrink: 0, maxWidth: "100%", color: role.ink },
+  // Under the header row: the header's 12 gap plus this sits it 8 under the buttons, as drawn
+  shared: { color: role.muted, marginTop: -space[1] },
   listContent: { paddingHorizontal: layout.screenGutter },
   trail: { flexDirection: "row", alignItems: "center", gap: space[3] },
   // Square corners, so it sits flush with the row
