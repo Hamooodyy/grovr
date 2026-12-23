@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import {
   isPantryCategory,
   serializeItems,
@@ -39,9 +39,9 @@ function parseItem(raw: unknown): PantryItemInput | null {
  * Returns: { items, added, merged, skipped: string[] }
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { profile, householdId } = ctx;
 
   let body: { items?: unknown; startPartway?: unknown };
   try {
@@ -68,8 +68,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   // Non-food items are skipped; if nothing is left, say so
   const { food, blocked } = await splitFood(parsed as PantryItemInput[]);
@@ -84,7 +82,7 @@ export async function POST(request: Request) {
   // One at a time, so two entries for the same item in this batch merge instead of duplicating
   const results = [];
   for (const input of food) {
-    results.push(await upsertPantryItem(profile.id, { ...input, startPartway }));
+    results.push(await upsertPantryItem({ profileId: profile.id, householdId }, { ...input, startPartway }));
   }
 
   // An item merged more than once in this batch appears once, with its final quantity

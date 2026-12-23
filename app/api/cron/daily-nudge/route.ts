@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { notificationLog, pushTokens, userProfiles } from "@/lib/db/schema";
+import { householdMembers, notificationLog, pushTokens, userProfiles } from "@/lib/db/schema";
 import { loadRecipeContext } from "@/lib/recipe-context";
 import { writeDailyNudge } from "@/lib/daily-nudge";
 import { sendPush } from "@/lib/push";
@@ -13,8 +13,9 @@ import { sendPush } from "@/lib/push";
  * "Authorization: Bearer <CRON_SECRET>"; any other caller gets 401. Public in proxy.ts (no user),
  * so this secret is the only lock.
  *
- * For every user with notifications on and a registered phone: write today's message (AI, with a
- * plain fallback), claim today's row in notification_log (so a retry never sends twice), and send.
+ * For every household with someone due today (notifications on, a registered phone): write ONE message
+ * from the shared kitchen (AI, with a plain fallback), then for each of those members claim today's row
+ * in notification_log (so a retry never sends twice) and send.
  */
 
 export const maxDuration = 60;
@@ -63,37 +64,52 @@ export async function GET(request: Request) {
   const alreadySent = new Set(done.map((d) => d.userId));
   const todo = userIds.filter((id) => !alreadySent.has(id));
 
+  // One idea per household (everyone shares the kitchen), sent to each member who's due one
+  const memberships = todo.length
+    ? await db
+        .select({ profileId: householdMembers.profileId, householdId: householdMembers.householdId })
+        .from(householdMembers)
+        .where(inArray(householdMembers.profileId, todo))
+    : [];
+  const byHousehold = new Map<number, number[]>();
+  for (const m of memberships) byHousehold.set(m.householdId, [...(byHousehold.get(m.householdId) ?? []), m.profileId]);
+  // Anyone not in a household yet (shouldn't happen) still gets their own idea
+  for (const userId of todo) if (!memberships.some((m) => m.profileId === userId)) byHousehold.set(-userId, [userId]);
+
   let sent = 0;
   let fallbacks = 0;
-  for (let i = 0; i < todo.length; i += CONCURRENCY) {
+  const groups = [...byHousehold.values()];
+  for (let i = 0; i < groups.length; i += CONCURRENCY) {
     await Promise.all(
-      todo.slice(i, i + CONCURRENCY).map(async (userId) => {
+      groups.slice(i, i + CONCURRENCY).map(async (userIdsInHousehold) => {
         try {
-          const [profile] = await db.select().from(userProfiles).where(eq(userProfiles.id, userId));
+          const [profile] = await db.select().from(userProfiles).where(eq(userProfiles.id, userIdsInHousehold[0]));
           if (!profile) return;
           const nudge = await writeDailyNudge(await loadRecipeContext(profile));
           if (nudge.source === "fallback") fallbacks++;
 
-          // Claim today first: if another run got here, it already sent
-          const claimed = await db
-            .insert(notificationLog)
-            .values({ userId, sentOn: day, kind: KIND, message: nudge.message })
-            .onConflictDoNothing()
-            .returning({ id: notificationLog.id });
-          if (claimed.length === 0) return;
+          for (const userId of userIdsInHousehold) {
+            // Claim today first: if another run got here, it already sent
+            const claimed = await db
+              .insert(notificationLog)
+              .values({ userId, sentOn: day, kind: KIND, message: nudge.message })
+              .onConflictDoNothing()
+              .returning({ id: notificationLog.id });
+            if (claimed.length === 0) continue;
 
-          const accepted = await sendPush(
-            (tokensByUser.get(userId) ?? []).map((to) => ({
-              to,
-              body: nudge.message,
-              data: { screen: "recipe-chat", ask: nudge.ask },
-            }))
-          );
-          if (accepted > 0) sent++;
-          // Nothing went out: release today's row so a later run can try again
-          else await db.delete(notificationLog).where(eq(notificationLog.id, claimed[0].id));
+            const accepted = await sendPush(
+              (tokensByUser.get(userId) ?? []).map((to) => ({
+                to,
+                body: nudge.message,
+                data: { screen: "recipe-chat", ask: nudge.ask },
+              }))
+            );
+            if (accepted > 0) sent++;
+            // Nothing went out: release today's row so a later run can try again
+            else await db.delete(notificationLog).where(eq(notificationLog.id, claimed[0].id));
+          }
         } catch (err) {
-          console.error(`[daily-nudge] failed for one user:`, err);
+          console.error(`[daily-nudge] failed for one household:`, err);
         }
       })
     );

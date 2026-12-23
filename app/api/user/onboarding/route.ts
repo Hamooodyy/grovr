@@ -5,6 +5,7 @@ import { userProfiles, userFoodPreferences } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { readBody } from "@/lib/validate";
+import { ensureHousehold } from "@/lib/households";
 
 /** The preference types this route replaces as a set */
 const REPLACED_TYPES = ["like", "dislike", "restriction"] as const;
@@ -27,7 +28,7 @@ const OnboardingBody = z.object({
 
 /**
  * GET /api/user/onboarding
- * Returns the user's profile and food preferences.
+ * Returns the user's profile and their household's food preferences (everyone's, combined).
  * Creates a profile row if none exists yet.
  */
 export async function GET() {
@@ -36,11 +37,14 @@ export async function GET() {
   const { userId } = user;
 
   const profile = await getOrCreateProfile(userId);
+  const householdId = await ensureHousehold(profile.id);
 
-  const preferences = await db
+  // The household's preferences: everyone's, combined, one of each
+  const rows = await db
     .select()
     .from(userFoodPreferences)
-    .where(eq(userFoodPreferences.userId, profile.id));
+    .where(eq(userFoodPreferences.householdId, householdId));
+  const preferences = [...new Map(rows.map((p) => [`${p.type}:${p.preference.trim().toLowerCase()}`, p])).values()];
 
   return NextResponse.json({
     profile: {
@@ -72,8 +76,9 @@ export async function PUT(request: Request) {
   const body = parsed.data;
 
   const profile = await getOrCreateProfile(userId);
+  const householdId = await ensureHousehold(profile.id);
 
-  // Update profile fields if provided
+  // Update profile fields if provided (these answers stay personal)
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (body.householdType !== undefined) updates.householdType = body.householdType;
   if (body.cookingFrequency !== undefined) updates.cookingFrequency = body.cookingFrequency;
@@ -87,7 +92,7 @@ export async function PUT(request: Request) {
     .set(updates)
     .where(eq(userProfiles.id, profile.id));
 
-  // Replace likes, dislikes and restrictions if provided. "Not a fan of" (type "avoid") has its own
+  // Replace the household's likes, dislikes and restrictions if provided (the app sends the whole combined list it showed). "Not a fan of" (type "avoid") has its own
   // route and is left alone here, so a Profile save from any app version can't wipe it.
   if (body.preferences !== undefined) {
     const replaced = body.preferences.filter((p) =>
@@ -97,7 +102,7 @@ export async function PUT(request: Request) {
       .delete(userFoodPreferences)
       .where(
         and(
-          eq(userFoodPreferences.userId, profile.id),
+          eq(userFoodPreferences.householdId, householdId),
           inArray(userFoodPreferences.type, [...REPLACED_TYPES])
         )
       );
@@ -109,6 +114,7 @@ export async function PUT(request: Request) {
         db.insert(userFoodPreferences).values(
           replaced.map((p) => ({
             userId: profile.id,
+            householdId,
             preference: p.preference,
             type: p.type,
           }))

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -35,19 +35,15 @@ const RemoveBody = z.object({
  * Returns all pantry items for the authenticated user with computed freshness status.
  */
 export async function GET() {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ items: [] });
-  }
 
   const items = await db
     .select()
     .from(pantryItems)
-    .where(eq(pantryItems.userId, profile.id));
+    .where(eq(pantryItems.householdId, householdId));
 
   // Clean up any items with null/zero quantity (legacy data)
   const nullQtyIds = items
@@ -56,7 +52,7 @@ export async function GET() {
   if (nullQtyIds.length > 0) {
     await Promise.all(
       nullQtyIds.map((id) =>
-        db.delete(pantryItems).where(and(eq(pantryItems.id, id), eq(pantryItems.userId, profile.id)))
+        db.delete(pantryItems).where(and(eq(pantryItems.id, id), eq(pantryItems.householdId, householdId)))
       )
     );
   }
@@ -71,9 +67,9 @@ export async function GET() {
  * Body: { name: string, category?: PantryCategory, quantity?: number, unit?: string }
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { profile, householdId } = ctx;
 
   const parsed = await readBody(request, AddBody);
   if ("response" in parsed) return parsed.response;
@@ -82,10 +78,8 @@ export async function POST(request: Request) {
 
   if (!(await isFood(name))) return notFoodResponse();
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
-  const result = await upsertPantryItem(profile.id, {
+  const result = await upsertPantryItem({ profileId: profile.id, householdId }, {
     name,
     quantity: body.quantity,
     unit: body.unit ?? null,
@@ -111,17 +105,15 @@ export async function POST(request: Request) {
  * Returns: { success: true, item }  (the saved item, with its freshness)
  */
 export async function PATCH(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
   const parsed = await readBody(request, EditBody);
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
   const itemId = body.id;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   const updates: Record<string, unknown> = {};
   if (body.quantity !== undefined) updates.quantity = body.quantity;
@@ -135,7 +127,7 @@ export async function PATCH(request: Request) {
     const [item] = await db
       .select()
       .from(pantryItems)
-      .where(and(eq(pantryItems.id, itemId), eq(pantryItems.userId, profile.id)));
+      .where(and(eq(pantryItems.id, itemId), eq(pantryItems.householdId, householdId)));
     if (!item) return NextResponse.json({ error: "Item not found" }, { status: 404 });
 
     const category = newCategory ?? (isPantryCategory(item.category) ? item.category : inferCategory(item.canonicalName));
@@ -160,7 +152,7 @@ export async function PATCH(request: Request) {
     .update(pantryItems)
     .set(updates)
     .where(
-      and(eq(pantryItems.id, itemId), eq(pantryItems.userId, profile.id))
+      and(eq(pantryItems.id, itemId), eq(pantryItems.householdId, householdId))
     )
     .returning();
 
@@ -174,22 +166,20 @@ export async function PATCH(request: Request) {
  * Body: { id: number, reason?: "used" | "expired" | "tossed" }
  */
 export async function DELETE(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
   const parsed = await readBody(request, RemoveBody);
   if ("response" in parsed) return parsed.response;
   const itemId = parsed.data.id;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   // TODO: log removal reason (parsed.data.reason) for future analytics
   await db
     .delete(pantryItems)
     .where(
-      and(eq(pantryItems.id, itemId), eq(pantryItems.userId, profile.id))
+      and(eq(pantryItems.id, itemId), eq(pantryItems.householdId, householdId))
     );
 
   return NextResponse.json({ success: true });

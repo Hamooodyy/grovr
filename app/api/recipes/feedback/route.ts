@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
 import { recipeFeedback } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -19,19 +19,15 @@ const FeedbackBody = z.object({
  * Returns all recipe feedback for the user.
  */
 export async function GET() {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ feedback: [] });
-  }
 
   const feedback = await db
     .select()
     .from(recipeFeedback)
-    .where(eq(recipeFeedback.userId, profile.id));
+    .where(eq(recipeFeedback.householdId, householdId));
 
   return NextResponse.json({
     feedback: feedback.map((f) => ({
@@ -53,12 +49,10 @@ export async function GET() {
  *   so it never overwrites a real like or dislike
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { profile, householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   const parsed = await readBody(request, FeedbackBody);
   if ("response" in parsed) return parsed.response;
@@ -76,7 +70,7 @@ export async function POST(request: Request) {
     .from(recipeFeedback)
     .where(
       and(
-        eq(recipeFeedback.userId, profile.id),
+        eq(recipeFeedback.householdId, householdId),
         eq(recipeFeedback.recipeTitle, body.recipeTitle)
       )
     )
@@ -107,6 +101,7 @@ export async function POST(request: Request) {
   // New feedback
   await db.insert(recipeFeedback).values({
     userId: profile.id,
+    householdId,
     recipeTitle: body.recipeTitle,
     feedback: body.feedback,
     reason,
