@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getProfile, requireUser } from "@/lib/auth";
 import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
-import { DIET_RULES, SAFETY_RULES } from "@/lib/recipe-context";
+import { buildStepsPrompt } from "@/lib/recipe-steps";
 import { buildDietFilter, generateSafe, loadDietLists } from "@/lib/diet-check";
 import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
+import { kvGet, kvSet, STEPS_PREFIX } from "@/lib/kv";
 
 /**
  * Step-by-step instructions for a recipe from the recipe chat.
@@ -12,6 +14,9 @@ import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/li
  */
 
 export const maxDuration = 60;
+
+/** How long finished steps are kept. A recipe's steps don't go stale; this just bounds storage. */
+const STEPS_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const RESPONSE_SCHEMA = {
   type: "object",
@@ -64,23 +69,24 @@ export async function POST(request: Request) {
   const diet = profile ? await loadDietLists(profile.id) : { dislikes: [], restrictions: [] };
   const avoid = [...diet.dislikes, ...diet.restrictions];
 
-  const prompt = `Write clear, step-by-step cooking instructions for this home recipe.
+  const prompt = buildStepsPrompt(
+    {
+      title,
+      description: str(recipe.description, 300),
+      cookTime: str(recipe.cookTime, 30),
+      servings: typeof recipe.servings === "number" ? recipe.servings : 2,
+      ingredients,
+    },
+    avoid
+  );
 
-RECIPE: ${title}
-${str(recipe.description, 300)}
-Cook time: ${str(recipe.cookTime, 30) || "not specified"} · Serves ${typeof recipe.servings === "number" ? recipe.servings : 2}
-
-INGREDIENTS:
-${ingredients.join("\n")}
-
-RULES:
-- 4 to 10 steps, each one or two sentences, in the order you'd actually do them.
-- Use only the ingredients listed, plus basics like salt, pepper, oil, and water.
-- Include times and heat levels where they matter (e.g. "over medium heat for 5 minutes").
-- Fit the stated cook time.
-- Plain text, no numbering (the app numbers the steps).
-${avoid.length > 0 ? `\nTHEY DON'T EAT / DIETARY RESTRICTIONS: ${avoid.join(", ")}\n\n${DIET_RULES}\n` : ""}
-${SAFETY_RULES}`;
+  // Same recipe and same "don't eat" list as an earlier request → same prompt → reuse those steps.
+  // Instant, and doesn't count toward the daily limit. Any prompt change (rules included) misses the cache.
+  const cacheKey = `${STEPS_PREFIX}${createHash("sha256").update(prompt).digest("hex")}`;
+  const saved = await kvGet<string[]>(cacheKey);
+  if (Array.isArray(saved) && saved.length > 0) {
+    return NextResponse.json({ instructions: saved });
+  }
 
   const date = await resolveUserDate(userId, localDate);
   const reservation = await reserve("details", userId, date, clientIp(request));
@@ -99,7 +105,8 @@ ${SAFETY_RULES}`;
         json_schema: { name: "recipe_steps", strict: true, schema: RESPONSE_SCHEMA },
       },
       reasoning_effort: "low",
-      max_completion_tokens: 2500,
+      // Detailed steps run longer; the budget also covers hidden reasoning
+      max_completion_tokens: 5000,
     });
     const content = completion.choices[0]?.message?.content;
     if (!content) throw new Error("No response from AI");
@@ -116,11 +123,11 @@ ${SAFETY_RULES}`;
     const checked = await generateSafe({
       filter: await buildDietFilter(diet),
       what: "recipe steps",
-      clerkUserId: userId,
       generate: writeSteps,
       recipesOf: (steps) => [{ instructions: steps }],
     });
     if (checked.allRemoved) throw new Error("Steps kept adding something the user doesn't eat");
+    await kvSet(cacheKey, checked.result, STEPS_TTL_SECONDS);
     return NextResponse.json({ instructions: checked.result });
   } catch (err) {
     await release("details", userId, date, reservation);

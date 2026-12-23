@@ -298,7 +298,8 @@ export default function OnboardingScanScreen() {
     try {
       const token = await getToken();
       if (!token) throw new Error("Not signed in");
-      if (!preview) await addPantryItemsBulk(token, items);
+      // Their kitchen's age is unknown, so perishables start partway through their shelf life
+      if (!preview) await addPantryItemsBulk(token, items, { startPartway: true });
       goToReady();
     } catch {
       Alert.alert("Couldn't save", "Your items weren't added. Please try again.");

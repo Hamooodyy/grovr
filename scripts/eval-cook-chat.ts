@@ -14,6 +14,7 @@ const CTX: RecipeContext = {
   likes: ["Italian"],
   dislikes: ["mushrooms"],
   restrictions: ["no pork"],
+  notAFan: [],
   likedRecipes: [],
   dislikedRecipes: [],
   neutralRecipes: [],

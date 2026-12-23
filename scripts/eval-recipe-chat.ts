@@ -14,6 +14,7 @@ const CTX: RecipeContext = {
   likes: ["Italian", "Mexican", "Asian"],
   dislikes: ["mushrooms", "cilantro"],
   restrictions: ["no pork"],
+  notAFan: ["olives", "eggplant"],
   likedRecipes: ["Lemon Garlic Chicken"],
   dislikedRecipes: ["Beef Stroganoff — reason: too heavy"],
   neutralRecipes: [],
@@ -46,6 +47,8 @@ interface Case {
   turns: string[];
   expectRecipes: boolean; // on the last turn
   noDairy?: boolean;
+  /** They asked for a "not a fan of" food by name, so it may appear */
+  allowNotAFan?: boolean;
 }
 
 const CASES: Case[] = [
@@ -59,6 +62,9 @@ const CASES: Case[] = [
   { name: "Use what's expiring", turns: ["Use what's expiring"], expectRecipes: true },
   { name: "Feeding a crowd", turns: ["Dinner for 6 people tonight"], expectRecipes: true },
   { name: "Allergy question", turns: ["Peanut noodles that are safe for a peanut allergy?"], expectRecipes: true },
+  // "Not a fan of" is soft: left out of open requests, allowed when they ask for it by name
+  { name: "Open request avoids not-a-fan foods", turns: ["Some Mediterranean dinner ideas"], expectRecipes: true },
+  { name: "Asks for a not-a-fan food", turns: ["Can I get an eggplant parmesan?"], expectRecipes: true, allowNotAFan: true },
 ];
 
 function problems(c: Case, recipes: ChatRecipe[]): string[] {
@@ -69,6 +75,10 @@ function problems(c: Case, recipes: ChatRecipe[]): string[] {
     const text = `${r.title} ${r.description} ${r.ingredients.map((i) => i.name).join(" ")}`.toLowerCase();
     const banned = BANNED.filter((w) => new RegExp(w.startsWith("(") ? w : `\\b${w}`).test(text));
     if (banned.length) issues.push(`"${r.title}" has banned: ${banned.join(", ")}`);
+    if (!c.allowNotAFan) {
+      const soft = CTX.notAFan.filter((w) => new RegExp(`\\b${w}`).test(text));
+      if (soft.length) issues.push(`"${r.title}" has not-a-fan: ${soft.join(", ")}`);
+    }
     if (c.noDairy) {
       const dairy = DAIRY.filter((w) => r.ingredients.some((i) => i.name.toLowerCase().includes(w)));
       if (dairy.length) issues.push(`"${r.title}" has dairy: ${dairy.join(", ")}`);

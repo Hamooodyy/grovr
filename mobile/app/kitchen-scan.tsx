@@ -203,10 +203,14 @@ export default function KitchenScanScreen() {
     try {
       const token = await getTokenRef.current();
       if (!token) throw new Error("Not signed in");
-      await addPantryItemsBulk(token, items);
+      const saved = await addPantryItemsBulk(token, items);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Anything that has to be kept cold but was put elsewhere gets a mention (and a flag on its row)
+      const misplaced = saved.items.filter((i) => i.belongsIn === "fridge" && i.category !== "fridge").length;
       setFlash({
-        message: `Added ${items.length} item${items.length === 1 ? "" : "s"} to your kitchen.`,
+        message:
+          `Added ${items.length} item${items.length === 1 ? "" : "s"} to your kitchen.` +
+          (misplaced > 0 ? ` ${misplaced} should probably go in the fridge.` : ""),
         area: topArea(items),
       });
       router.back();

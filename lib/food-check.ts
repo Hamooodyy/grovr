@@ -123,9 +123,12 @@ export async function checkFoodNames(
   });
 
   if (unknown.length > 0) {
-    const answers = await classify(unknown, options.model ?? FOOD_CHECK_MODEL);
-    for (const name of unknown) {
-      const food = answers?.get(name);
+    // One name per AI call (in parallel): the answers are cached for every user, so a crafted name in
+    // someone's batch must not be able to change the answer for a different name
+    const model = options.model ?? FOOD_CHECK_MODEL;
+    const perName = await Promise.all(unknown.map((name) => classify([name], model)));
+    for (const [i, name] of unknown.entries()) {
+      const food = perName[i]?.get(name);
       if (food === undefined) {
         result.set(name, true); // undecided: let it through, and don't cache, so it's checked again next time
         continue;

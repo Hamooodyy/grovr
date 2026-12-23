@@ -4,6 +4,15 @@ import { db } from "@/lib/db";
 import { shoppingListItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { notFoodResponse, splitFood } from "@/lib/food-check";
+import { z } from "zod";
+import { id, itemName, readBody, recipeAmount, recipeTitle } from "@/lib/validate";
+
+const ListItem = z.object({
+  name: itemName,
+  quantity: recipeAmount.nullish(),
+  unit: z.string().max(20).nullish(),
+  recipeTitle: recipeTitle.nullish(),
+});
 
 
 /**
@@ -43,17 +52,13 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const body = await request.json();
-  const itemsToAdd = Array.isArray(body.items) ? body.items : [body];
-
-  if (itemsToAdd.length === 0 || !itemsToAdd[0].name) {
-    return NextResponse.json({ error: "At least one item name is required" }, { status: 400 });
-  }
+  // { items: [...] }, or a single item as the whole body (older app versions)
+  const parsed = await readBody(request, z.union([z.object({ items: z.array(ListItem).min(1).max(60) }), ListItem]));
+  if ("response" in parsed) return parsed.response;
+  const itemsToAdd = "items" in parsed.data ? parsed.data.items : [parsed.data];
 
   // Non-food items are skipped; if nothing is left, say so
-  type NewItem = { name: string; quantity?: string; unit?: string; recipeTitle?: string };
-  const named = (itemsToAdd as NewItem[]).filter((i) => typeof i?.name === "string" && i.name.trim());
-  const { food, blocked } = await splitFood(named);
+  const { food, blocked } = await splitFood(itemsToAdd);
   if (food.length === 0) return notFoodResponse();
 
   const inserted = await db
@@ -85,10 +90,9 @@ export async function PATCH(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const body = await request.json();
-  if (!body.id || body.checked === undefined) {
-    return NextResponse.json({ error: "id and checked are required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, z.object({ id, checked: z.boolean() }));
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
 
   await db
     .update(shoppingListItems)
@@ -113,7 +117,9 @@ export async function DELETE(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const body = await request.json();
+  const parsed = await readBody(request, z.object({ id: id.optional(), clearChecked: z.boolean().optional() }));
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
 
   if (body.clearChecked) {
     await db

@@ -71,6 +71,17 @@ export interface OnboardingData {
   preferences: Array<{ preference: string; type: string }>;
 }
 
+/** "Not a fan of": soft dislikes, stored as preferences with this type */
+export const NOT_A_FAN = "avoid";
+
+export async function addNotAFan(token: string, names: string[]): Promise<{ added: string[] }> {
+  return apiFetch("/api/user/not-a-fan", token, { method: "POST", body: JSON.stringify({ names }) });
+}
+
+export async function removeNotAFan(token: string, name: string): Promise<{ success: boolean }> {
+  return apiFetch("/api/user/not-a-fan", token, { method: "DELETE", body: JSON.stringify({ name }) });
+}
+
 export async function getOnboarding(token: string): Promise<OnboardingData> {
   return apiFetch("/api/user/onboarding", token);
 }
@@ -97,6 +108,8 @@ export interface PantryItemResponse {
   addedAt: string;
   estimatedExpiry: string | null;
   status: "fresh" | "use_soon" | "urgent" | "expired";
+  /** Set when it's stored outside the fridge but has to be kept cold (ribeye in the pantry) */
+  belongsIn?: "fridge" | null;
 }
 
 export async function getPantryItems(
@@ -117,8 +130,9 @@ export async function addPantryItem(
 
 export async function updatePantryItem(
   token: string,
-  data: { id: number; quantity?: number; unit?: string; category?: string }
-): Promise<{ success: boolean }> {
+  // stillGood: they checked and it's fine, so its "use by" date moves out
+  data: { id: number; quantity?: number; unit?: string; category?: string; stillGood?: boolean }
+): Promise<{ success: boolean; item?: PantryItemResponse | null }> {
   return apiFetch("/api/pantry", token, {
     method: "PATCH",
     body: JSON.stringify(data),
@@ -128,7 +142,7 @@ export async function updatePantryItem(
 export async function deletePantryItem(
   token: string,
   id: number,
-  reason?: "used" | "expired"
+  reason?: "used" | "expired" | "tossed"
 ): Promise<{ success: boolean }> {
   return apiFetch("/api/pantry", token, {
     method: "DELETE",
@@ -181,11 +195,13 @@ export async function scanKitchenPhoto(
 
 export async function addPantryItemsBulk(
   token: string,
-  items: Array<{ name: string; quantity: number; unit: string; category?: ScanArea }> // no category: inferred from the name
+  items: Array<{ name: string; quantity: number; unit: string; category?: ScanArea }>, // no category: inferred from the name
+  // startPartway: their age is unknown (onboarding scan), so perishables start halfway through their shelf life
+  options: { startPartway?: boolean } = {}
 ): Promise<{ items: PantryItemResponse[]; added: number; merged: number }> {
   return apiFetch("/api/pantry/bulk", token, {
     method: "POST",
-    body: JSON.stringify({ items }),
+    body: JSON.stringify({ items, startPartway: options.startPartway === true }),
   });
 }
 

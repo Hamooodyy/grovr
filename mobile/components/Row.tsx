@@ -5,6 +5,8 @@ import { layout, role, space, text } from "../lib/theme";
 interface RowProps {
   label: string;
   detail?: string;
+  /** Color for the detail line, e.g. clay for a warning; muted by default */
+  detailColor?: string;
   /** Left of the label: a Mark or an icon */
   lead?: ReactNode;
   /** Right edge: a status word, quantity, Mark or chevron */
@@ -17,7 +19,7 @@ interface RowProps {
 }
 
 /** Every list row. Hairline below, nothing around it. */
-export function Row({ label, detail, lead, trail, done, onPress, accessibilityRole = "button", checked }: RowProps) {
+export function Row({ label, detail, detailColor, lead, trail, done, onPress, accessibilityRole = "button", checked }: RowProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -33,7 +35,7 @@ export function Row({ label, detail, lead, trail, done, onPress, accessibilityRo
       {lead}
       <View style={{ flex: 1 }}>
         <Text style={[text.label, { color: done ? role.muted : role.ink }, done && styles.done]}>{label}</Text>
-        {detail ? <Text style={[text.small, { color: role.muted }]}>{detail}</Text> : null}
+        {detail ? <Text style={[text.small, { color: detailColor ?? role.muted }]}>{detail}</Text> : null}
       </View>
       {trail}
     </Pressable>

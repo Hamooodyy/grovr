@@ -2,7 +2,8 @@ import { useAuth } from "@clerk/expo";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { ActivityIndicator, Alert, Pressable, SectionList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, LayoutAnimation, Pressable, SectionList, StyleSheet, Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
 import { Check, Plus } from "lucide-react-native";
 import {
@@ -11,13 +12,13 @@ import {
   addPantryItem,
   toggleShoppingItem,
   deleteShoppingItem,
-  clearCheckedItems,
   type ShoppingListItem,
   ApiError,
 } from "../../lib/api";
-import { layout, role, space, text } from "../../lib/theme";
+import { layout, motion, role, space, text } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { CheckRow } from "../../components/CheckRow";
+import { LeavingRow, leaveDuration } from "../../components/LeavingRow";
 import { Field } from "../../components/Field";
 import { Sheet } from "../../components/Sheet";
 import { WheelPicker } from "../../components/WheelPicker";
@@ -66,6 +67,9 @@ export default function ShopScreen() {
   const [pickerUnit, setPickerUnit] = useState("ct");
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState("");
+  // Rows on their way to the kitchen, in list order (they animate out, then leave the list)
+  const [leaving, setLeaving] = useState<number[]>([]);
+  const reducedMotion = useReducedMotion();
 
   // "All done" modal state
   const [doneSection, setDoneSection] = useState<{ items: ShoppingListItem[]; isRecipe: boolean } | null>(null);
@@ -144,31 +148,6 @@ export default function ShopScreen() {
     }
   }
 
-  async function handleClearChecked() {
-    const checkedCount = items.filter((i) => i.checked).length;
-    if (checkedCount === 0) return;
-    Alert.alert(
-      "Clear checked items?",
-      `Remove ${checkedCount} checked item${checkedCount > 1 ? "s" : ""}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear",
-          style: "destructive",
-          onPress: async () => {
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            setItems((prev) => prev.filter((i) => !i.checked));
-            try {
-              const token = await getTokenRef.current();
-              if (!token) return;
-              await clearCheckedItems(token);
-            } catch { fetchItems(); }
-          },
-        },
-      ]
-    );
-  }
-
   async function handleAdd() {
     const trimmed = newName.trim();
     if (!trimmed) return;
@@ -212,10 +191,24 @@ export default function ShopScreen() {
   }
 
   // "Just bought" — add items to kitchen, clear section
+  /** Rows slide out toward the kitchen one after another, then the rest of the list closes the gap */
+  function removeRowsToKitchen(ids: number[]) {
+    const remove = () => {
+      if (!reducedMotion) LayoutAnimation.configureNext(LayoutAnimation.create(motion.exit, "easeInEaseOut", "opacity"));
+      setItems((prev) => prev.filter((i) => !ids.includes(i.id)));
+      setLeaving([]);
+    };
+    if (reducedMotion || ids.length === 0) {
+      remove();
+      return;
+    }
+    setLeaving(ids);
+    setTimeout(remove, leaveDuration(ids.length));
+  }
+
   async function addItemsToKitchenAndClear(sectionItems: ShoppingListItem[]) {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const ids = new Set(sectionItems.map((i) => i.id));
-    setItems((prev) => prev.filter((i) => !ids.has(i.id)));
+    removeRowsToKitchen(sectionItems.map((i) => i.id));
     try {
       const token = await getTokenRef.current();
       if (!token) return;
@@ -330,16 +323,19 @@ export default function ShopScreen() {
   function renderItem({ item }: { item: ShoppingListItem }) {
     const amount =
       item.quantity && item.unit ? `${item.quantity} ${item.unit}` : item.quantity ? item.quantity : undefined;
+    const order = leaving.indexOf(item.id);
     return (
-      <Swipeable renderLeftActions={() => renderLeftActions(item)} overshootLeft={false}>
-        <CheckRow
-          label={item.name.charAt(0).toUpperCase() + item.name.slice(1)}
-          amount={amount}
-          checked={item.checked}
-          onToggle={() => handleToggle(item)}
-          trail={<Button title="Add more" variant="secondary" small onPress={() => openBoughtExtra(item)} />}
-        />
-      </Swipeable>
+      <LeavingRow leaving={order !== -1} order={order}>
+        <Swipeable renderLeftActions={() => renderLeftActions(item)} overshootLeft={false}>
+          <CheckRow
+            label={item.name.charAt(0).toUpperCase() + item.name.slice(1)}
+            amount={amount}
+            checked={item.checked}
+            onToggle={() => handleToggle(item)}
+            trail={<Button title="Add more" variant="secondary" small onPress={() => openBoughtExtra(item)} />}
+          />
+        </Swipeable>
+      </LeavingRow>
     );
   }
 
@@ -394,6 +390,8 @@ export default function ShopScreen() {
           sections={sections}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
+          // Redraw rows when some start leaving, so their animation runs
+          extraData={leaving}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => {
             const allChecked = section.data.length > 0 && section.data.every((i) => i.checked);
@@ -416,7 +414,12 @@ export default function ShopScreen() {
           renderSectionFooter={() => <View style={styles.sectionGap} />}
           ListFooterComponent={
             checkedCount > 0 ? (
-              <Button title={`Clear ${checkedCount} checked`} variant="secondary" onPress={handleClearChecked} />
+              // Checked items are bought, so they go to the kitchen (swipe an item away to remove it without adding)
+              <Button
+                title={`Add ${checkedCount} to kitchen`}
+                variant="secondary"
+                onPress={() => addItemsToKitchenAndClear(items.filter((i) => i.checked))}
+              />
             ) : null
           }
           contentContainerStyle={[styles.listContent, { paddingBottom: space[12] + barSpace }]}

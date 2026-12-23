@@ -26,7 +26,11 @@ export function WheelPicker<T extends string | number>({ values, selected, onCha
   }, [index]);
 
   function settle(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const i = Math.min(values.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.y / ROW)));
+    const y = e.nativeEvent.contentOffset.y;
+    const i = Math.min(values.length - 1, Math.max(0, Math.round(y / ROW)));
+    // Snapping sometimes leaves the list resting between rows (e.g. a slow drag, or a bounce at
+    // either end); finish the move so the chosen value always sits in the band
+    if (Math.abs(y - i * ROW) > 0.5) scroll.current?.scrollTo({ y: i * ROW, animated: true });
     if (i !== last.current) {
       last.current = i;
       Haptics.selectionAsync().catch(() => {});
@@ -55,6 +59,9 @@ export function WheelPicker<T extends string | number>({ values, selected, onCha
         decelerationRate="fast"
         contentOffset={{ x: 0, y: index * ROW }}
         contentContainerStyle={styles.content}
+        // A scroll asked for before the rows are laid out (e.g. while a sheet is still opening)
+        // can be dropped, leaving the chosen value off the band; line it up again once they exist
+        onContentSizeChange={() => scroll.current?.scrollTo({ y: index * ROW, animated: false })}
         onMomentumScrollEnd={settle}
         onScrollEndDrag={(e) => {
           // A slow drag ends without momentum

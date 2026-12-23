@@ -12,7 +12,7 @@ import { runCookChat } from "@/lib/cook-chat";
 import type { RecipeContext } from "@/lib/recipe-context";
 
 const base: RecipeContext = {
-  likes: [], dislikes: [], restrictions: [], likedRecipes: [], dislikedRecipes: [], neutralRecipes: [],
+  likes: [], dislikes: [], restrictions: [], notAFan: [], likedRecipes: [], dislikedRecipes: [], neutralRecipes: [],
   pantryList: ["- chicken thighs (1.5 lbs)", "- spinach (5 oz)", "- garlic (1 head)", "- rice (2 lbs)"],
   servings: "2", cookTimes: "about 30 minutes", frequency: "a few times a week",
 };
@@ -35,7 +35,7 @@ async function main() {
     const filter = await buildDietFilter(ctx);
     const t = Date.now();
     const checked = await generateSafe({
-      filter, what: "eval", clerkUserId: "eval",
+      filter, what: "eval",
       generate: (note) => runRecipeChat({ ctx, messages: [{ role: "user", content: c.ask }], mealType: "dinner", note }),
       recipesOf: (r) => r.recipes,
     });
@@ -50,7 +50,7 @@ async function main() {
   const ctx = { ...base, dislikes: ["dairy"] };
   const recipe = { title: "Garlic butter chicken", servings: 2, ingredients: [{ name: "chicken thighs", quantity: "1.5", unit: "lbs" }, { name: "butter", quantity: "3", unit: "tbsp" }, { name: "garlic", quantity: "4", unit: "clove" }], instructions: ["Sear the chicken.", "Melt the butter with garlic and spoon over."] };
   const swap = await generateSafe({
-    filter: await buildDietFilter(ctx), what: "eval swap", clerkUserId: "eval",
+    filter: await buildDietFilter(ctx), what: "eval swap",
     generate: (note) => runCookChat({ ctx, recipe, stepIndex: 1, messages: [{ role: "user", content: "What can I use instead of butter?" }], note }),
     recipesOf: (r) => (r.swap ? [{ ingredients: r.swap.replacements }] : []),
   });

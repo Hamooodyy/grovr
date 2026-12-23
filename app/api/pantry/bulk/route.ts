@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import {
   isPantryCategory,
-  serializeItem,
+  serializeItems,
   upsertPantryItem,
   type PantryItemInput,
 } from "@/lib/pantry-upsert";
 import { notFoodResponse, splitFood } from "@/lib/food-check";
+import { inferCategory } from "@/lib/freshness";
+import { estimateShelfLives } from "@/lib/shelf-life";
 
 const MAX_ITEMS = 60;
 
@@ -31,7 +33,8 @@ function parseItem(raw: unknown): PantryItemInput | null {
  * POST /api/pantry/bulk
  * Adds several confirmed items at once (e.g. after a kitchen photo scan).
  * Uses the same merge rules as POST /api/pantry.
- * Body: { items: Array<{ name: string, quantity: number, unit?: string, category?: PantryCategory }> }
+ * Body: { items: Array<{ name: string, quantity: number, unit?: string, category?: PantryCategory }>,
+ *         startPartway?: boolean }  (true for the onboarding scan: perishables start halfway through their shelf life)
  * Non-food items are skipped (listed in "skipped"); if every item is non-food: 422 { code: "not_food" }
  * Returns: { items, added, merged, skipped: string[] }
  */
@@ -40,7 +43,7 @@ export async function POST(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  let body: { items?: unknown };
+  let body: { items?: unknown; startPartway?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -72,16 +75,22 @@ export async function POST(request: Request) {
   const { food, blocked } = await splitFood(parsed as PantryItemInput[]);
   if (food.length === 0) return notFoodResponse();
 
+  // Estimate every new food's shelf life in one AI call up front; the upserts below then read the cache
+  await estimateShelfLives(food.map((i) => ({ name: i.name, category: i.category ?? inferCategory(i.name.toLowerCase()) })));
+
+  // A kitchen scanned during onboarding has items of unknown age: perishables start partway through
+  const startPartway = body.startPartway === true;
+
   // One at a time, so two entries for the same item in this batch merge instead of duplicating
   const results = [];
   for (const input of food) {
-    results.push(await upsertPantryItem(profile.id, input));
+    results.push(await upsertPantryItem(profile.id, { ...input, startPartway }));
   }
 
   // An item merged more than once in this batch appears once, with its final quantity
   const byId = new Map(results.map((r) => [r.item.id, r.item]));
   return NextResponse.json({
-    items: [...byId.values()].map(serializeItem),
+    items: await serializeItems([...byId.values()]),
     added: results.filter((r) => !r.merged).length,
     merged: results.filter((r) => r.merged).length,
     skipped: blocked,

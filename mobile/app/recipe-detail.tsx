@@ -20,6 +20,7 @@ import { BackButton } from "../components/BackButton";
 import { Button } from "../components/Button";
 import { TextLink } from "../components/TextLink";
 import { Toast } from "../components/Toast";
+import { PantryEditSheet } from "../components/PantryEditSheet";
 import { requestCook } from "../lib/cook-session";
 import { SAMPLE_RECIPE, usePreview } from "../lib/dev-preview";
 
@@ -72,6 +73,8 @@ export default function RecipeDetailScreen() {
   const [cooking, setCooking] = useState(false);
   const [pantryItems, setPantryItems] = useState<PantryItemResponse[]>([]);
   const [pantryLoaded, setPantryLoaded] = useState(false);
+  // "Units don't match. Tap to fix." opens this kitchen item's edit sheet right here
+  const [fixing, setFixing] = useState<{ item: PantryItemResponse; hint: string } | null>(null);
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -264,7 +267,15 @@ export default function RecipeDetailScreen() {
                     i,
                     true,
                     ing.status === "unit_mismatch"
-                      ? { text: "Units don't match. Tap to fix.", onPress: () => router.push("/(tabs)/pantry") }
+                      ? {
+                          text: "Units don't match. Tap to fix.",
+                          onPress: () =>
+                            ing.match &&
+                            setFixing({
+                              item: ing.match,
+                              hint: `This recipe uses ${[ing.quantity, ing.unit].filter(Boolean).join(" ")}. Pick a unit that matches so we can tell if you have enough.`,
+                            }),
+                        }
                       : undefined
                   )
                 )}
@@ -342,6 +353,13 @@ export default function RecipeDetailScreen() {
         <Button title="Let's cook" onPress={handleLetsCook} disabled={busy} style={styles.footerPrimary} />
       </View>
 
+      <PantryEditSheet
+        item={fixing?.item ?? null}
+        hint={fixing?.hint}
+        onClose={() => setFixing(null)}
+        onSaved={(saved) => setPantryItems((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))}
+        onRemoved={(gone) => setPantryItems((prev) => prev.filter((p) => p.id !== gone.id))}
+      />
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </View>
   );

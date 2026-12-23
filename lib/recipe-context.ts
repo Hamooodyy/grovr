@@ -10,6 +10,9 @@ import { userProfiles, userFoodPreferences, pantryItems, recipeFeedback } from "
 import { desc, eq } from "drizzle-orm";
 import { getItemFreshness } from "@/lib/freshness";
 
+/** user_food_preferences type for "Not a fan of": soft dislikes, avoided unless the user asks */
+export const NOT_A_FAN = "avoid";
+
 // Caps on what goes into every prompt, so it stays fast and cheap as a user's history grows
 const MAX_RECIPES_PER_RATING = 20; // most recent likes, dislikes and neutrals
 const MAX_PANTRY_ITEMS = 150; // soonest to expire first
@@ -20,6 +23,8 @@ export interface RecipeContext {
   likes: string[];
   dislikes: string[];
   restrictions: string[];
+  /** Soft dislikes ("Not a fan of"): avoid unless they ask; not a safety rule like dislikes */
+  notAFan: string[];
   likedRecipes: string[];
   dislikedRecipes: string[];
   /** Cooked with a skipped rating: no strong opinion either way */
@@ -46,6 +51,7 @@ export async function loadRecipeContext(profile: Profile): Promise<RecipeContext
   const likes = preferences.filter((p) => p.type === "like").map((p) => p.preference);
   const dislikes = preferences.filter((p) => p.type === "dislike").map((p) => p.preference);
   const restrictions = preferences.filter((p) => p.type === "restriction").map((p) => p.preference);
+  const notAFan = preferences.filter((p) => p.type === NOT_A_FAN).map((p) => p.preference);
 
   // feedback is newest first
   const recent = (rating: string) =>
@@ -95,6 +101,7 @@ export async function loadRecipeContext(profile: Profile): Promise<RecipeContext
     likes,
     dislikes,
     restrictions,
+    notAFan,
     likedRecipes,
     dislikedRecipes,
     neutralRecipes,

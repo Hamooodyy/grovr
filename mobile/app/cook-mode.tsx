@@ -8,8 +8,10 @@ import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, 
 import { StatusBar } from "expo-status-bar";
 import { Check, Meh, MessageCircle, Minus, Plus, ThumbsDown, ThumbsUp, Timer, X, type LucideIcon } from "lucide-react-native";
 import {
+  ApiError,
   addPantryItemsBulk,
   deductPantryItems,
+  getRecipeSteps,
   deleteSavedRecipe,
   getPantryItems,
   markRecipeCooked,
@@ -158,6 +160,39 @@ export default function CookModeScreen() {
       }
     })();
   }, []);
+
+  // Recipes from Home and For you arrive without steps; write them now, while they look over the ingredients
+  const [stepsFailed, setStepsFailed] = useState<string | null>(null);
+  const [stepsAttempt, setStepsAttempt] = useState(0);
+  const cookingTitle = session?.original.title;
+  const needsSteps = !!session && (session.original.instructions?.length ?? 0) === 0 && !preview;
+  useEffect(() => {
+    const current = getCookSession();
+    if (!needsSteps || !current) return;
+    let cancelled = false;
+    setStepsFailed(null);
+    (async () => {
+      try {
+        const token = await getTokenRef.current();
+        if (!token) throw new Error("Not signed in");
+        const data = await getRecipeSteps(token, current.original);
+        // Only if they're still cooking the same recipe
+        if (!cancelled && getCookSession()?.original.title === current.original.title) {
+          updateCook((s) => ({ original: { ...s.original, instructions: data.instructions } }));
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setStepsFailed(
+          err instanceof ApiError && err.code === "limit_reached" && err.serverMessage
+            ? err.serverMessage
+            : "Couldn't load the steps."
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [needsSteps, cookingTitle, stepsAttempt]);
 
   const factor = session ? session.servings / (session.original.servings || session.servings) : 1;
   const scaled: RecipeIngredient[] = useMemo(
@@ -358,7 +393,16 @@ export default function CookModeScreen() {
           </View>
         </ScrollView>
         <View style={[styles.footer, styles.footerRule]}>
-          <Button title="Start cooking" onPress={handleStart} />
+          {needsSteps && stepsFailed ? (
+            <>
+              <Text style={[text.small, styles.stepsNote]}>{stepsFailed}</Text>
+              <Button title="Try again" onPress={() => setStepsAttempt((n) => n + 1)} />
+            </>
+          ) : needsSteps ? (
+            <Button title="Writing the steps..." onPress={() => {}} disabled />
+          ) : (
+            <Button title="Start cooking" onPress={handleStart} />
+          )}
         </View>
         <BoughtSheet
           visible={boughtOpen}
@@ -539,6 +583,7 @@ export default function CookModeScreen() {
 
       <DislikeReasonSheet
         recipeTitle={dislikeOpen ? original.title : null}
+        ingredients={original.ingredients.map((i) => i.name)}
         onDone={(reason) => {
           setDislikeOpen(false);
           complete("dislike", "Not for me", reason);
@@ -550,6 +595,7 @@ export default function CookModeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: role.page },
+  stepsNote: { color: role.clay, textAlign: "center", marginBottom: space[2] },
   night: { backgroundColor: role.night },
   flex: { flex: 1, color: role.ink },
   nothing: { justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2] },

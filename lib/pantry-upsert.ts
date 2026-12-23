@@ -5,13 +5,14 @@
  * Rules:
  * - Same name AND same unit as an existing item → merge quantities
  * - Same name, different unit → insert a new row, flagged as a duplicate
- * - Otherwise → insert a new row
+ * - Otherwise → insert a new row, with a "use by" date from its estimated shelf life (lib/shelf-life.ts)
  */
 
 import { db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-import { computeExpiry, computeStatus, getItemFreshness, inferCategory } from "@/lib/freshness";
+import { addDays, computeStatus, getItemFreshness, inferCategory } from "@/lib/freshness";
+import { estimateShelfLife, estimateShelfLives, shelfLifeKey } from "@/lib/shelf-life";
 import { normalizeUnit } from "@/lib/units";
 import type { PantryCategory } from "@/lib/types";
 
@@ -42,11 +43,44 @@ export function serializeItem(item: PantryRow) {
   };
 }
 
+/**
+ * Items as the app sees them, plus `belongsIn: "fridge"` for anything outside the fridge that has to
+ * be kept cold (ribeye in the pantry), so the app can flag it. Harmless cases (rice in the fridge)
+ * aren't flagged. Uses the cached AI answers; nothing is flagged when the AI can't answer.
+ */
+export async function serializeItems(rows: PantryRow[]) {
+  const areaOf = (r: PantryRow): PantryCategory => (isPantryCategory(r.category) ? r.category : inferCategory(r.canonicalName));
+  const outside = rows.filter((r) => areaOf(r) !== "fridge");
+  const lives =
+    outside.length > 0
+      ? await estimateShelfLives(outside.map((r) => ({ name: r.canonicalName, category: areaOf(r) })))
+      : new Map();
+  return rows.map((r) => {
+    const area = areaOf(r);
+    const needsFridge = area !== "fridge" && lives.get(shelfLifeKey(r.canonicalName, area))?.needsFridge === true;
+    return { ...serializeItem(r), belongsIn: needsFridge ? ("fridge" as const) : null };
+  });
+}
+
 export interface PantryItemInput {
   name: string; // already trimmed, non-empty
   quantity: number; // > 0
   unit: string | null;
   category?: PantryCategory;
+  /**
+   * The item's age is unknown (e.g. the kitchen scanned during onboarding), so a perishable one
+   * starts halfway through its shelf life instead of counting as just bought.
+   */
+  startPartway?: boolean;
+}
+
+/** Perishables are items that keep this many days or fewer; only they start partway */
+const PERISHABLE_DAYS = 60;
+
+/** When a new item should be used by, from its estimated shelf life. */
+export function expiryFor(addedAt: Date, shelfLifeDays: number, startPartway = false): Date {
+  if (startPartway && shelfLifeDays <= PERISHABLE_DAYS) return addDays(addedAt, Math.ceil(shelfLifeDays / 2));
+  return addDays(addedAt, shelfLifeDays);
 }
 
 export interface UpsertResult {
@@ -96,7 +130,7 @@ export async function upsertPantryItem(
   const hasDifferentUnit = existingRows.length > 0;
 
   const addedAt = new Date();
-  const estimatedExpiry = computeExpiry(addedAt, canonicalName, category);
+  const estimatedExpiry = expiryFor(addedAt, await estimateShelfLife(canonicalName, category), input.startPartway);
   const inserted = await db
     .insert(pantryItems)
     .values({

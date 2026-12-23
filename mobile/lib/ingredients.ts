@@ -13,7 +13,34 @@ export type IngredientStatus = "have" | "unit_mismatch" | "not_enough" | "missin
 const clean = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
 const singular = (s: string) => (s.endsWith("s") ? s.slice(0, -1) : s);
 
-/** Case-insensitive match: exact name, then singular/plural, then partial. Expired items don't count. */
+/**
+ * Partial match between a recipe ingredient and a kitchen item, on whole words: the shorter name
+ * must be the ending of the longer one ("cheese" ↔ "cheddar cheese", "onion" ↔ "yellow onion").
+ * So "butter" doesn't match "butter lettuce"; DISTINCT covers look-alikes such as "peanut butter".
+ * A few base proteins also match from the start ("chicken" ↔ "chicken breast").
+ * Mirrored in mobile/lib/ingredients.ts and app/api/pantry/deduct/route.ts: change both together.
+ */
+const START_MATCH = new Set(["chicken", "beef", "pork", "turkey", "lamb"]);
+
+// Different products that only end like another one ("peanut butter" isn't butter). Add to this as testers find more.
+const DISTINCT = new Set([
+  "peanut butter", "almond butter", "cashew butter", "sunflower butter", "apple butter",
+  "coconut milk", "almond milk", "oat milk", "soy milk", "rice milk", "cashew milk",
+  "coconut cream", "sour cream", "ice cream", "cream cheese",
+  "green onion", "sweet potato",
+]);
+
+function wordsMatch(a: string, b: string): boolean {
+  const wa = a.split(" ").map(singular);
+  const wb = b.split(" ").map(singular);
+  const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (short.length === 0 || short.length >= long.length) return false;
+  if (DISTINCT.has(long.join(" "))) return false;
+  if (long.slice(-short.length).join(" ") === short.join(" ")) return true;
+  return short.length === 1 && START_MATCH.has(short[0]) && long[0] === short[0];
+}
+
+/** Case-insensitive match: exact name, then singular/plural, then whole-word partial. Expired items don't count. */
 export function findPantryMatch(
   name: string,
   pantry: PantryItemResponse[]
@@ -25,7 +52,7 @@ export function findPantryMatch(
   return (
     names.find((p) => p.name === target)?.item ??
     names.find((p) => singular(p.name) === singular(target))?.item ??
-    names.find((p) => p.name.includes(target) || target.includes(p.name))?.item
+    names.find((p) => wordsMatch(p.name, target))?.item
   );
 }
 
@@ -38,10 +65,9 @@ export function getIngredientStatus(
 
   const needed = parseFloat(ing.quantity) || 0;
   if (needed <= 0) return { status: "have", match }; // recipe doesn't specify an amount
-  if (!match.unit || !ing.unit) return { status: "unit_mismatch", match };
-
-  const pantryUnit = normalizeUnit(match.unit);
-  const recipeUnit = normalizeUnit(ing.unit);
+  // No unit means a count ("2 eggs"); mirrors the backend's /api/pantry/deduct
+  const pantryUnit = normalizeUnit(match.unit || "ct");
+  const recipeUnit = normalizeUnit(ing.unit || "ct");
   const neededInPantryUnit =
     pantryUnit === recipeUnit ? needed : convertUnits(needed, recipeUnit, pantryUnit);
   if (neededInPantryUnit == null) return { status: "unit_mismatch", match };
@@ -63,8 +89,10 @@ export function countKitchenMatches(
 }
 
 /**
- * Why a recipe is a good pick right now: "Uses your spinach, use soon" for the
- * most urgent kitchen item it uses, or null if it uses nothing that's expiring.
+ * Why a recipe is a good pick right now, from the kitchen items it uses that expire soon.
+ * Items expiring today win: "Use your spinach before it expires today".
+ * Otherwise: "Good way to use up your spinach", or "Uses up your spinach and milk" for two.
+ * Null if it uses nothing that's expiring.
  */
 export function expiringReason(
   ingredients: RecipeIngredient[],
@@ -73,7 +101,15 @@ export function expiringReason(
   const matches = ingredients
     .map((i) => findPantryMatch(i.name, pantry))
     .filter((m): m is PantryItemResponse => !!m && (m.status === "urgent" || m.status === "use_soon"));
-  const best = matches.find((m) => m.status === "urgent") ?? matches[0];
-  if (!best) return null;
-  return `Uses your ${best.name}, ${best.status === "urgent" ? "use today" : "use soon"}`;
+  const today = matches.filter((m) => m.status === "urgent");
+  const pick = today.length > 0 ? today : matches;
+  // Two names at most, so the line stays short; one kitchen item can match several ingredients
+  const names = [...new Set(pick.map((m) => m.name.toLowerCase()))].slice(0, 2);
+  if (names.length === 0) return null;
+  const list = names.join(" and ");
+
+  if (today.length > 0) {
+    return `Use your ${list} before ${names.length > 1 ? "they expire" : "it expires"} today`;
+  }
+  return names.length > 1 ? `Uses up your ${list}` : `Good way to use up your ${list}`;
 }

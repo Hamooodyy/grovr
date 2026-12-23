@@ -3,6 +3,21 @@ import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { savedRecipes } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { z } from "zod";
+import { id, readBody, recipeIngredient, recipeTitle } from "@/lib/validate";
+
+const SaveBody = z.object({
+  title: recipeTitle,
+  description: z.string().max(1000).nullish(),
+  cookTime: z.string().max(40).nullish(),
+  difficulty: z.string().max(20).nullish(),
+  servings: z.coerce.number().int().min(1).max(100).nullish(), // AI recipes sometimes send "4"
+  ingredients: z.array(recipeIngredient).max(60).optional(),
+  instructions: z.array(z.string().max(2000)).max(40).optional(),
+  cooked: z.boolean().optional(),
+});
+
+const IdBody = z.object({ id });
 
 
 /**
@@ -49,10 +64,9 @@ export async function POST(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
-  if (!body.title) {
-    return NextResponse.json({ error: "Title is required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, SaveBody);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
 
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
@@ -68,7 +82,7 @@ export async function POST(request: Request) {
       servings: body.servings ?? null,
       ingredients: body.ingredients ?? [],
       instructions: body.instructions ?? [],
-      cookedAt: body.cooked ? new Date() : null,
+      cookedAt: body.cooked === true ? new Date() : null,
     })
     .returning();
 
@@ -84,11 +98,9 @@ export async function PATCH(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
-  const recipeId: number = body.id;
-  if (!recipeId) {
-    return NextResponse.json({ error: "Recipe ID is required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, IdBody);
+  if ("response" in parsed) return parsed.response;
+  const recipeId = parsed.data.id;
 
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
@@ -112,11 +124,9 @@ export async function DELETE(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
-  const recipeId: number = body.id;
-  if (!recipeId) {
-    return NextResponse.json({ error: "Recipe ID is required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, IdBody);
+  if ("response" in parsed) return parsed.response;
+  const recipeId = parsed.data.id;
 
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
