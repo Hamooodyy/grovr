@@ -14,6 +14,8 @@ const isPublicRoute = createRouteMatcher([
   "/api/health",
   "/api/search(.*)",
   "/api/waitlist",
+  // Called by Vercel's scheduler, not a user; each route checks the CRON_SECRET itself
+  "/api/cron/(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {

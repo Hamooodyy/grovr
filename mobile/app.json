@@ -2,7 +2,7 @@
   "expo": {
     "name": "Grovr",
     "slug": "grovr",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "scheme": "grovr",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -42,7 +42,8 @@
           "photosPermission": "Grovr uses your photos so you can pick a picture of your fridge, pantry, or spice rack and add the ingredients it shows to your kitchen.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "extra": {
       "router": {},

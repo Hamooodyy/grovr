@@ -1,7 +1,8 @@
 import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Stack, useRouter, useSegments } from "expo-router";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import {
   useFonts,
@@ -10,6 +11,7 @@ import {
   InstrumentSans_600SemiBold,
 } from "@expo-google-fonts/instrument-sans";
 import { getOnboarding } from "../lib/api";
+import { registerIfAllowed } from "../lib/notifications";
 import { BrandedLoader } from "../components/BrandedLoader";
 import { CouldNotConnect } from "../components/CouldNotConnect";
 
@@ -99,6 +101,27 @@ function AuthGate() {
       router.replace("/(tabs)");
     }
   }, [isLoaded, isSignedIn, sessionId, onboardingChecked, onboardingDone, onboardingError, segments]);
+
+  // Signed in and set up: keep this phone registered for the daily notification (if allowed)
+  const ready = isLoaded && !!isSignedIn && onboardingChecked && onboardingDone;
+  useEffect(() => {
+    if (ready) registerIfAllowed(getToken);
+  }, [ready, sessionId]);
+
+  // Tapping the daily notification opens the recipe chat with its question typed in (not sent).
+  // Waits until the app is ready, so the auth routing above can't replace the screen afterwards.
+  const tapped = Notifications.useLastNotificationResponse();
+  const handledTap = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || !tapped || tapped.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const id = tapped.notification.request.identifier;
+    if (handledTap.current === id) return;
+    handledTap.current = id;
+    const data = tapped.notification.request.content.data as { screen?: unknown; ask?: unknown } | undefined;
+    if (data?.screen === "recipe-chat") {
+      router.push({ pathname: "/recipe-chat", params: typeof data.ask === "string" ? { ask: data.ask } : {} });
+    }
+  }, [ready, tapped]);
 
   if (onboardingError) {
     return <CouldNotConnect onRetry={() => setOnboardingError(false)} />;
