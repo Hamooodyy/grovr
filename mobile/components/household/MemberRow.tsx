@@ -37,11 +37,15 @@ export function MemberRow({ initial, pending, title, detail, tag, trail, onPress
         {pending ? (
           <Mail size={18} strokeWidth={1.8} color={role.muted} />
         ) : (
-          <Text style={[text.smallStrong, { color: role.ink }]}>{initial ?? "?"}</Text>
+          // The circle is a fixed 40, so its letter doesn't grow with the text size (it's decoration; the name says who)
+          <Text style={[text.smallStrong, { color: role.ink }]} maxFontSizeMultiplier={1}>
+            {initial ?? "?"}
+          </Text>
         )}
       </View>
       <View style={styles.words}>
-        <Text style={[text.strong, { color: role.ink }]} numberOfLines={large ? undefined : 1}>
+        {/* Names may wrap at large text; an email (a pending invite's title) always ends in "…" instead */}
+        <Text style={[text.strong, { color: role.ink }]} numberOfLines={large && !pending ? undefined : 1} ellipsizeMode="tail">
           {title}
         </Text>
         {detail ? (

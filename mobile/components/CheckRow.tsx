@@ -92,6 +92,8 @@ export function CheckRow({ label, amount, checked, onToggle, trail, detail }: Ch
 const styles = StyleSheet.create({
   row: {
     minHeight: 60,
+    // Room above and below when a row grows (an "Added by" line at large text); no change at normal size
+    paddingVertical: space[2],
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],
