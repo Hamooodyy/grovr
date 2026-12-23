@@ -7,7 +7,7 @@ import { Tally } from "./Tally";
 
 /**
  * A recipe, used everywhere (Home, the Cook tab, the recipe chat), so recipes read the same wherever
- * they appear. A row on the page: optional clay "Uses your spinach, use today", the name, the facts,
+ * they appear. A row on the page: optional clay "Use your spinach before it expires today", the name, the facts,
  * then the tally and count with the action. Counts come from the user's live kitchen.
  */
 

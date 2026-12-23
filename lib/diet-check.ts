@@ -299,20 +299,20 @@ type RecipeLike = { title?: unknown; ingredients?: Array<{ name?: unknown }>; in
 /**
  * Runs an AI call, checks the recipes it returned, and if any break the user's
  * list asks once more with a note saying what went wrong. Recipes that still
- * break it are dropped. Every catch is logged.
+ * break it are dropped. Every catch is logged, without who it was for: restrictions are health
+ * information, so the log never ties them to a user.
  *
  * allRemoved: the AI returned recipes, but none were safe (show NO_SAFE_MATCH or similar).
  */
 export async function generateSafe<T, R extends RecipeLike>(params: {
   filter: DietFilter;
   what: string;
-  clerkUserId: string;
   generate: (note?: string) => Promise<T>;
   recipesOf: (result: T) => R[];
   /** false: drop unsafe recipes without asking again (for calls too slow to repeat) */
   retry?: boolean;
 }): Promise<{ result: T; recipes: R[]; allRemoved: boolean }> {
-  const { filter, what, clerkUserId, generate, recipesOf, retry = true } = params;
+  const { filter, what, generate, recipesOf, retry = true } = params;
   const first = await generate();
   if (filter.empty) return { result: first, recipes: recipesOf(first), allRemoved: false };
 
@@ -323,17 +323,17 @@ export async function generateSafe<T, R extends RecipeLike>(params: {
   if (!retry) {
     const all = recipesOf(first);
     const safe = all.filter((r) => recipeViolations(filter, r).length === 0);
-    console.warn(`[diet-check] ${what} for ${clerkUserId}: removed ${all.length - safe.length} of ${all.length} (${firstBroken.join(", ")})`);
+    console.warn(`[diet-check] ${what}: removed ${all.length - safe.length} of ${all.length} (${firstBroken.join(", ")})`);
     return { result: first, recipes: safe, allRemoved: all.length > 0 && safe.length === 0 };
   }
 
-  console.warn(`[diet-check] ${what} for ${clerkUserId} broke: ${firstBroken.join(", ")}; retrying`);
+  console.warn(`[diet-check] ${what} broke: ${firstBroken.join(", ")}; retrying`);
   const second = await generate(dietRetryNote(firstBroken));
   const all = recipesOf(second);
   const safe = all.filter((r) => recipeViolations(filter, r).length === 0);
   if (safe.length < all.length) {
     console.warn(
-      `[diet-check] ${what} for ${clerkUserId}: removed ${all.length - safe.length} of ${all.length} after retry (${broken(all).join(", ")})`
+      `[diet-check] ${what}: removed ${all.length - safe.length} of ${all.length} after retry (${broken(all).join(", ")})`
     );
   }
   return { result: second, recipes: safe, allRemoved: all.length > 0 && safe.length === 0 };

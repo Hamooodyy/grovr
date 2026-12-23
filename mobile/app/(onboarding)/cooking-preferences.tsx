@@ -29,6 +29,7 @@ export default function CookingPreferencesScreen() {
     frequency: string;
     likes: string;
     dislikes: string;
+    restrictions: string;
   }>();
   const [times, setTimes] = useState<string[]>(preview ? ["30", "45_60"] : []);
   const [servings, setServings] = useState<string | null>(preview ? "2" : null);

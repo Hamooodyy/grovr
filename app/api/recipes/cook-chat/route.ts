@@ -86,7 +86,6 @@ export async function POST(request: Request) {
     const checked = await generateSafe({
       filter: await buildDietFilter(ctx),
       what: "cook swap",
-      clerkUserId: userId,
       generate: (note) => runCookChat({ ctx, recipe, stepIndex, messages, note }),
       recipesOf: (r) => (r.swap ? [{ ingredients: r.swap.replacements }] : []),
     });

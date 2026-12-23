@@ -8,6 +8,9 @@ import { ChevronRight } from "lucide-react-native";
 import {
   getOnboarding,
   updateOnboarding,
+  addNotAFan,
+  removeNotAFan,
+  NOT_A_FAN,
   deleteAccount,
   type OnboardingData,
 } from "../../lib/api";
@@ -17,6 +20,7 @@ import { Chip } from "../../components/Chip";
 import { OptionList } from "../../components/OptionList";
 import { OptionRow } from "../../components/OptionRow";
 import { PillInput } from "../../components/PillInput";
+import { RestrictionsPicker } from "../../components/RestrictionsPicker";
 import { Row } from "../../components/Row";
 import { Tiles } from "../../components/Tiles";
 import { Toast } from "../../components/Toast";
@@ -78,16 +82,6 @@ const FOOD_LIKES = [
   "Comfort food",
 ] as const;
 
-const RESTRICTIONS = [
-  "Vegetarian",
-  "Vegan",
-  "Gluten-free",
-  "Dairy-free",
-  "Keto",
-  "Halal",
-  "Kosher",
-  "Nut-free",
-] as const;
 
 export default function ProfileScreen() {
   const { getToken, signOut, sessionId } = useAuth();
@@ -105,7 +99,8 @@ export default function ProfileScreen() {
   const [likes, setLikes] = useState<string[]>([]);
   const [dislikes, setDislikes] = useState<string[]>([]);
   const [restrictions, setRestrictions] = useState<string[]>([]);
-  const [dislikeText, setDislikeText] = useState("");
+  const [notAFan, setNotAFan] = useState<string[]>([]);
+  const [notAFanText, setNotAFanText] = useState("");
 
   const hasLoaded = useRef(false);
   const barSpace = useCookingBarSpace();
@@ -147,6 +142,7 @@ export default function ProfileScreen() {
           .filter((p) => p.type === "restriction")
           .map((p) => p.preference)
       );
+      setNotAFan(data.preferences.filter((p) => p.type === NOT_A_FAN).map((p) => p.preference));
       hasLoaded.current = true;
     } catch {
       /* ignore */
@@ -218,12 +214,11 @@ export default function ProfileScreen() {
     save({ preferences: prefs });
   }
 
-  function addDislike() {
-    const trimmed = dislikeText.trim();
-    if (!trimmed || dislikes.includes(trimmed)) return;
-    const next = [...dislikes, trimmed];
+  // "Other" dietary restrictions: saved as type "dislike", enforced as a hard rule like the chips
+  function addDislike(name: string) {
+    if (dislikes.includes(name)) return;
+    const next = [...dislikes, name];
     setDislikes(next);
-    setDislikeText("");
     const prefs = [
       ...likes.map((p) => ({ preference: p, type: "like" })),
       ...next.map((p) => ({ preference: p, type: "dislike" })),
@@ -254,6 +249,38 @@ export default function ProfileScreen() {
       ...next.map((p) => ({ preference: p, type: "restriction" })),
     ];
     save({ preferences: prefs });
+  }
+
+  // "Not a fan of" saves through its own route, separate from the preferences list above
+  async function addNotAFanItem() {
+    const name = notAFanText.trim().toLowerCase();
+    if (!name || notAFan.includes(name)) return;
+    setNotAFan((prev) => [...prev, name]);
+    setNotAFanText("");
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      await addNotAFan(token, [name]);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setToast("Saved");
+    } catch {
+      setNotAFan((prev) => prev.filter((n) => n !== name));
+      setToast("Failed to save");
+    }
+  }
+
+  async function removeNotAFanItem(name: string) {
+    setNotAFan((prev) => prev.filter((n) => n !== name));
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      await removeNotAFan(token, name);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setToast("Saved");
+    } catch {
+      setNotAFan((prev) => [...prev, name]);
+      setToast("Failed to save");
+    }
   }
 
   function handleSignOut() {
@@ -354,29 +381,34 @@ export default function ProfileScreen() {
           </View>
         </Section>
 
-        <Section title="Anything you don't eat?">
+        <Section title="Not a fan of">
+          <Text style={[text.small, { color: role.muted }]}>
+            We'll leave these out unless you ask for them. Thumbs-down a recipe to add more.
+          </Text>
           <PillInput
-            label="Food you don't eat"
-            value={dislikeText}
-            onChangeText={setDislikeText}
-            onSubmit={addDislike}
-            placeholder="Shellfish, gluten, cilantro"
+            label="Food you're not a fan of"
+            value={notAFanText}
+            onChangeText={setNotAFanText}
+            onSubmit={addNotAFanItem}
+            placeholder="Olives, eggplant"
           />
-          {dislikes.length > 0 && (
+          {notAFan.length > 0 && (
             <View style={styles.chips}>
-              {dislikes.map((item) => (
-                <Chip key={item} label={item} removable onPress={() => removeDislike(item)} />
+              {notAFan.map((item) => (
+                <Chip key={item} label={item} removable onPress={() => removeNotAFanItem(item)} />
               ))}
             </View>
           )}
         </Section>
 
         <Section title="Dietary restrictions">
-          <View style={styles.chips}>
-            {RESTRICTIONS.map((item) => (
-              <Chip key={item} label={item} selected={restrictions.includes(item)} onPress={() => toggleRestriction(item)} />
-            ))}
-          </View>
+          <RestrictionsPicker
+            selected={restrictions}
+            onToggle={toggleRestriction}
+            others={dislikes}
+            onAddOther={addDislike}
+            onRemoveOther={removeDislike}
+          />
         </Section>
 
         <Section title="Account">

@@ -20,15 +20,43 @@ type PantryRow = typeof pantryItems.$inferSelect;
 
 const clean = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
 
-/** Finds the kitchen item for a recipe ingredient (case-insensitive): exact, then singular/plural, then partial. */
+const singular = (s: string) => (s.endsWith("s") ? s.slice(0, -1) : s);
+
+/**
+ * Partial match between a recipe ingredient and a kitchen item, on whole words: the shorter name
+ * must be the ending of the longer one ("cheese" ↔ "cheddar cheese", "onion" ↔ "yellow onion").
+ * So "butter" doesn't match "butter lettuce"; DISTINCT covers look-alikes such as "peanut butter".
+ * A few base proteins also match from the start ("chicken" ↔ "chicken breast").
+ * Mirrored in mobile/lib/ingredients.ts and app/api/pantry/deduct/route.ts: change both together.
+ */
+const START_MATCH = new Set(["chicken", "beef", "pork", "turkey", "lamb"]);
+
+// Different products that only end like another one ("peanut butter" isn't butter). Add to this as testers find more.
+const DISTINCT = new Set([
+  "peanut butter", "almond butter", "cashew butter", "sunflower butter", "apple butter",
+  "coconut milk", "almond milk", "oat milk", "soy milk", "rice milk", "cashew milk",
+  "coconut cream", "sour cream", "ice cream", "cream cheese",
+  "green onion", "sweet potato",
+]);
+
+function wordsMatch(a: string, b: string): boolean {
+  const wa = a.split(" ").map(singular);
+  const wb = b.split(" ").map(singular);
+  const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (short.length === 0 || short.length >= long.length) return false;
+  if (DISTINCT.has(long.join(" "))) return false;
+  if (long.slice(-short.length).join(" ") === short.join(" ")) return true;
+  return short.length === 1 && START_MATCH.has(short[0]) && long[0] === short[0];
+}
+
+/** Finds the kitchen item for a recipe ingredient (case-insensitive): exact, then singular/plural, then whole-word partial. */
 function findMatch(ingredientName: string, items: PantryRow[]): PantryRow | undefined {
   const target = clean(ingredientName);
-  const singular = (s: string) => (s.endsWith("s") ? s.slice(0, -1) : s);
   const names = items.map((item) => ({ item, name: clean(item.canonicalName) }));
   return (
     names.find((n) => n.name === target)?.item ??
     names.find((n) => singular(n.name) === singular(target))?.item ??
-    names.find((n) => n.name.includes(target) || target.includes(n.name))?.item
+    names.find((n) => wordsMatch(n.name, target))?.item
   );
 }
 
@@ -79,13 +107,14 @@ export async function POST(request: Request) {
     }
 
     const recipeQty = parseFloat(ing.quantity) || 0;
-    if (!match.unit || !ing.unit || recipeQty <= 0) {
+    if (recipeQty <= 0) {
       skipped.push({ name: match.name, pantryUnit: match.unit, recipeUnit: ing.unit });
       continue;
     }
 
-    const pantryUnit = normalizeUnit(match.unit);
-    const recipeUnit = normalizeUnit(ing.unit);
+    // No unit means a count ("2 eggs"), matching the app's ingredient check
+    const pantryUnit = normalizeUnit(match.unit || "ct");
+    const recipeUnit = normalizeUnit(ing.unit || "ct");
 
     if (pantryUnit === recipeUnit) {
       // Exact unit match — subtract directly

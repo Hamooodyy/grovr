@@ -39,3 +39,33 @@ export const FOOD_CHECK_MODEL = "gpt-5.4-nano";
 
 /** OpenAI's moderation check (free), run on chat messages and replies. */
 export const MODERATION_MODEL = "omni-moderation-latest";
+
+/**
+ * Prompt caching. OpenAI reuses (cheaper, faster) the start of a prompt when it exactly
+ * matches a recent request, once that start is at least ~1,024 tokens. So each feature
+ * sends its fixed rules first, the same text for every user, and the user's own details after.
+ */
+
+/** Which cache each feature shares. Bump a key's version when its fixed rules change a lot. */
+export const PROMPT_CACHE_KEYS = {
+  recipeChat: "grovr-recipe-chat-v1",
+  suggest: "grovr-suggest-v1",
+  cookChat: "grovr-cook-chat-v1",
+} as const;
+
+/** Text that ends the reusable start of a prompt: everything up to and including it can be cached. */
+export function cacheEnd(text: string): OpenAI.Chat.Completions.ChatCompletionContentPartText[] {
+  return [{ type: "text", text, prompt_cache_breakpoint: { mode: "explicit" } }];
+}
+
+/** A feature's fixed rules as the first system message, marked as the end of the shared, cacheable start. */
+export function cachedRules(rules: string): OpenAI.Chat.Completions.ChatCompletionSystemMessageParam {
+  return { role: "system", content: cacheEnd(rules) };
+}
+
+/** One log line per AI call: how much of the prompt came from the cache. */
+export function logCacheUse(feature: string, usage: OpenAI.CompletionUsage | undefined): void {
+  if (!usage) return;
+  const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
+  console.log(`[prompt-cache] ${feature}: ${cached}/${usage.prompt_tokens} prompt tokens cached`);
+}

@@ -6,7 +6,7 @@
  */
 
 import type OpenAI from "openai";
-import { getOpenAI, RECIPE_MODEL } from "@/lib/openai";
+import { cachedRules, getOpenAI, logCacheUse, PROMPT_CACHE_KEYS, RECIPE_MODEL } from "@/lib/openai";
 import { DIET_RULES, INGREDIENT_FORMAT_RULES, SAFETY_RULES, type RecipeContext } from "@/lib/recipe-context";
 const MAX_MESSAGES = 12; // most recent turns sent to the AI
 const MAX_USER_CHARS = 1000;
@@ -94,23 +94,12 @@ export function mealTypeFor(localHour: unknown): string {
   return localHour < 11 ? "breakfast" : localHour < 15 ? "lunch" : "dinner";
 }
 
-function buildSystemPrompt(ctx: RecipeContext, mealType: string): string {
-  return `You are Grovr's cooking assistant, chatting with a home cook inside the Grovr app to help them decide what to make.
-It's currently around ${mealType} time for them; use that as a hint only when they don't say which meal they want.
-
-THEIR KITCHEN (what they already have):
-${ctx.pantryList.length > 0 ? ctx.pantryList.join("\n") : "(empty: nothing usable in their kitchen right now)"}
-
-ABOUT THEM:
-- Usually cooks for: ${ctx.servings} people
-- Cooks: ${ctx.frequency}
-- Preferred cook time: ${ctx.cookTimes || "no preference"}
-${ctx.likes.length > 0 ? `- Favorite cuisines: ${ctx.likes.join(", ")}` : ""}
-${ctx.dislikes.length > 0 ? `- Foods they HATE (never include these): ${ctx.dislikes.join(", ")}` : ""}
-${ctx.restrictions.length > 0 ? `- Dietary restrictions (always follow): ${ctx.restrictions.join(", ")}` : ""}
-${ctx.likedRecipes.length > 0 ? `- Recipes they liked: ${ctx.likedRecipes.join("; ")}` : ""}
-${ctx.dislikedRecipes.length > 0 ? `- Recipes they disliked (avoid the same issue): ${ctx.dislikedRecipes.join("; ")}` : ""}
-${ctx.neutralRecipes.length > 0 ? `- Recipes they cooked with no strong opinion (neutral; don't lean toward or away from them): ${ctx.neutralRecipes.join("; ")}` : ""}
+/**
+ * The fixed part of the chat prompt: the same for every user, so OpenAI can cache it.
+ * The user's own details follow in a second message (buildUserContext).
+ */
+const CHAT_RULES = `You are Grovr's cooking assistant, chatting with a home cook inside the Grovr app to help them decide what to make.
+Their kitchen and what you know about them come in the next message.
 
 HOW TO RESPOND:
 - "reply" is a short chat message: 1-2 sentences, plain text, no markdown, no lists. Don't repeat the recipe details in it; the app shows recipes as cards.
@@ -126,8 +115,8 @@ VOICE (sound like a friend who cooks, not an assistant):
   - When they ask for ideas, or to change earlier ideas ("quicker", "vegetarian", "the first one but spicier"), return ${MAX_RECIPES} fitting recipes (fewer only if the request is very specific).
   - When they ask a question (a substitution, what goes with a dish, how long something keeps), answer in "reply" and return no recipes unless they asked for some.
 - Prefer what's in their kitchen, especially items marked [USE TODAY] or [use soon], unless they ask for something else.
-- NEVER include foods they hate or anything that breaks their dietary restrictions, even if they ask for it in passing; say so kindly in "reply".
-- Mark each ingredient inPantry: true if it matches something in their kitchen above, false if they'd need to buy it.
+- NEVER include foods they never eat or anything that breaks their dietary restrictions, even if they ask for it in passing; say so kindly in "reply".
+- Mark each ingredient inPantry: true if it matches something in their kitchen, false if they'd need to buy it.
 - Don't include cooking steps; the app fetches them when a recipe is opened.
 - Stick to cooking, recipes, ingredients, and meal ideas. If they ask about anything else, say briefly that you can only help with cooking and suggest something you can do, with no recipes.
 - You can't change their kitchen, shopping list, or cookbook. If they ask, tell them to open a recipe to save it or add missing ingredients to their list.
@@ -138,6 +127,25 @@ ${INGREDIENT_FORMAT_RULES}
 ${DIET_RULES}
 
 ${SAFETY_RULES}`;
+
+/** What's specific to this user and moment: meal time, kitchen, and preferences. */
+function buildUserContext(ctx: RecipeContext, mealType: string): string {
+  return `It's currently around ${mealType} time for them; use that as a hint only when they don't say which meal they want.
+
+THEIR KITCHEN (what they already have):
+${ctx.pantryList.length > 0 ? ctx.pantryList.join("\n") : "(empty: nothing usable in their kitchen right now)"}
+
+ABOUT THEM:
+- Usually cooks for: ${ctx.servings} people
+- Cooks: ${ctx.frequency}
+- Preferred cook time: ${ctx.cookTimes || "no preference"}
+${ctx.likes.length > 0 ? `- Favorite cuisines: ${ctx.likes.join(", ")}` : ""}
+${ctx.dislikes.length > 0 ? `- Foods they never eat, e.g. allergies (never include these): ${ctx.dislikes.join(", ")}` : ""}
+${ctx.restrictions.length > 0 ? `- Dietary restrictions (always follow): ${ctx.restrictions.join(", ")}` : ""}
+${ctx.notAFan.length > 0 ? `- Not a fan of (leave these out unless they ask for them): ${ctx.notAFan.join(", ")}` : ""}
+${ctx.likedRecipes.length > 0 ? `- Recipes they liked: ${ctx.likedRecipes.join("; ")}` : ""}
+${ctx.dislikedRecipes.length > 0 ? `- Recipes they disliked (avoid the same issue): ${ctx.dislikedRecipes.join("; ")}` : ""}
+${ctx.neutralRecipes.length > 0 ? `- Recipes they cooked with no strong opinion (neutral; don't lean toward or away from them): ${ctx.neutralRecipes.join("; ")}` : ""}`;
 }
 
 /** Turns the app's conversation into OpenAI messages, noting which recipes were shown. */
@@ -174,7 +182,8 @@ export async function runRecipeChat(params: {
   const completion = await getOpenAI().chat.completions.create({
     model: params.model ?? RECIPE_MODEL,
     messages: [
-      { role: "system", content: buildSystemPrompt(params.ctx, params.mealType) },
+      cachedRules(CHAT_RULES),
+      { role: "system", content: buildUserContext(params.ctx, params.mealType) },
       ...toOpenAIMessages(params.messages),
       ...(params.note ? [{ role: "system" as const, content: params.note }] : []),
     ],
@@ -185,7 +194,9 @@ export async function runRecipeChat(params: {
     reasoning_effort: "low",
     // Includes the model's hidden reasoning; replies without instructions fit easily
     max_completion_tokens: 4000,
+    prompt_cache_key: PROMPT_CACHE_KEYS.recipeChat,
   });
+  logCacheUse("recipe chat", completion.usage);
 
   const content = completion.choices[0]?.message?.content;
   if (!content) throw new Error("No response from AI");

@@ -65,7 +65,7 @@ export default function RecipesScreen() {
   // The server's message when today's recipe ideas are used up (no point retrying)
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   // For you recipe awaiting a "why" for a thumbs-down
-  const [dislikeTarget, setDislikeTarget] = useState<{ title: string } | null>(null);
+  const [dislikeTarget, setDislikeTarget] = useState<{ title: string; ingredients?: string[] } | null>(null);
 
   // Sync state setters with module-level cache
   function setRecipes(updater: RecipeResponse[] | ((prev: RecipeResponse[]) => RecipeResponse[])) {
@@ -92,7 +92,11 @@ export default function RecipesScreen() {
   useEffect(() => {
     if (!preview) return;
     setFilter(preview === "cookbook" || preview === "empty" ? "Cookbook" : "For you");
-    setDislikeTarget(preview === "dislike" && cachedRecipes[0] ? { title: cachedRecipes[0].title } : null);
+    setDislikeTarget(
+      preview === "dislike" && cachedRecipes[0]
+        ? { title: cachedRecipes[0].title, ingredients: cachedRecipes[0].ingredients.map((i) => i.name) }
+        : null
+    );
   }, [preview]);
   const showLoading = loading || preview === "loading";
 
@@ -230,7 +234,7 @@ export default function RecipesScreen() {
     });
   }
 
-  async function handleForYouFeedback(title: string, type: "like" | "dislike") {
+  async function handleForYouFeedback(title: string, type: "like" | "dislike", ingredients?: string[]) {
     // Toggle off if already set to the same value
     const current = feedbackMap[title];
     if (current === type) {
@@ -248,7 +252,7 @@ export default function RecipesScreen() {
     }
     // Thumbs-down asks why before saving
     if (type === "dislike") {
-      setDislikeTarget({ title });
+      setDislikeTarget({ title, ingredients });
       return;
     }
     await applyFeedback(title, type);
@@ -286,12 +290,12 @@ export default function RecipesScreen() {
     );
   }
 
-  function thumb(title: string, type: "like" | "dislike") {
+  function thumb(title: string, type: "like" | "dislike", ingredients?: string[]) {
     const on = feedbackMap[title] === type;
     const Icon = type === "like" ? ThumbsUp : ThumbsDown;
     return (
       <Pressable
-        onPress={() => handleForYouFeedback(title, type)}
+        onPress={() => handleForYouFeedback(title, type, ingredients)}
         accessibilityRole="button"
         accessibilityLabel={type === "like" ? "More like this" : "Less like this"}
         accessibilityState={{ selected: on }}
@@ -324,7 +328,7 @@ export default function RecipesScreen() {
           style={styles.opaque}
           action={
             <View style={styles.actionLine}>
-              {thumb(item.title, "dislike")}
+              {thumb(item.title, "dislike", item.ingredients.map((i) => i.name))}
               {thumb(item.title, "like")}
               <View style={{ flex: 1 }} />
               {letsCook}
@@ -489,7 +493,11 @@ export default function RecipesScreen() {
           }
         />
       )}
-      <DislikeReasonSheet recipeTitle={dislikeTarget?.title ?? null} onDone={handleDislikeReason} />
+      <DislikeReasonSheet
+        recipeTitle={dislikeTarget?.title ?? null}
+        ingredients={dislikeTarget?.ingredients}
+        onDone={handleDislikeReason}
+      />
     </GestureHandlerRootView>
   );
 }

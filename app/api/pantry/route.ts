@@ -3,8 +3,10 @@ import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-import { isPantryCategory, serializeItem, upsertPantryItem } from "@/lib/pantry-upsert";
+import { isPantryCategory, serializeItems, upsertPantryItem } from "@/lib/pantry-upsert";
 import { isFood, notFoodResponse } from "@/lib/food-check";
+import { addDays, computeStatus, inferCategory } from "@/lib/freshness";
+import { estimateShelfLife } from "@/lib/shelf-life";
 
 /**
  * GET /api/pantry
@@ -38,7 +40,7 @@ export async function GET() {
   }
 
   const valid = items.filter((i) => i.quantity != null && i.quantity > 0);
-  return NextResponse.json({ items: valid.map(serializeItem) });
+  return NextResponse.json({ items: await serializeItems(valid) });
 }
 
 /**
@@ -73,10 +75,10 @@ export async function POST(request: Request) {
   });
 
   if (result.merged) {
-    return NextResponse.json({ item: serializeItem(result.item), merged: true });
+    return NextResponse.json({ item: (await serializeItems([result.item]))[0], merged: true });
   }
   return NextResponse.json({
-    item: serializeItem(result.item),
+    item: (await serializeItems([result.item]))[0],
     duplicate: result.duplicate,
     existingUnit: result.existingUnit,
   });
@@ -85,7 +87,10 @@ export async function POST(request: Request) {
 /**
  * PATCH /api/pantry
  * Updates a pantry item (quantity, unit, category).
- * Body: { id: number, quantity?: number, unit?: string, category?: string }
+ * Body: { id: number, quantity?: number, unit?: string, category?: string, stillGood?: true }
+ * - A new category recalculates its "use by" date from when it was added.
+ * - stillGood: they checked and it's fine, so it gets half its shelf life again from today (at least 2 days).
+ * Returns: { success: true, item }  (the saved item, with its freshness)
  */
 export async function PATCH(request: Request) {
   const user = await requireUser();
@@ -106,24 +111,50 @@ export async function PATCH(request: Request) {
   if (body.unit !== undefined) updates.unit = body.unit;
   if (body.category !== undefined) updates.category = body.category;
 
+  // The expiry depends on the item's shelf life, so changing its area or confirming it's still good
+  // needs the stored row
+  const newCategory = isPantryCategory(body.category) ? body.category : null;
+  if (newCategory || body.stillGood === true) {
+    const [item] = await db
+      .select()
+      .from(pantryItems)
+      .where(and(eq(pantryItems.id, itemId), eq(pantryItems.userId, profile.id)));
+    if (!item) return NextResponse.json({ error: "Item not found" }, { status: 404 });
+
+    const category = newCategory ?? (isPantryCategory(item.category) ? item.category : inferCategory(item.canonicalName));
+    const days = await estimateShelfLife(item.canonicalName, category);
+    const expiry =
+      body.stillGood === true
+        ? addDays(new Date(), Math.max(2, Math.ceil(days / 2)))
+        : newCategory !== item.category
+          ? addDays(item.addedAt, days)
+          : null;
+    if (expiry) {
+      updates.estimatedExpiry = expiry;
+      updates.status = computeStatus(expiry);
+    }
+  }
+
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "No fields to update" }, { status: 400 });
   }
 
-  await db
+  const [updated] = await db
     .update(pantryItems)
     .set(updates)
     .where(
       and(eq(pantryItems.id, itemId), eq(pantryItems.userId, profile.id))
-    );
+    )
+    .returning();
 
-  return NextResponse.json({ success: true });
+  // The saved item, so the app shows its new "use by" date and status without guessing
+  return NextResponse.json({ success: true, item: updated ? (await serializeItems([updated]))[0] : null });
 }
 
 /**
  * DELETE /api/pantry
  * Removes a pantry item by ID.
- * Body: { id: number, reason?: "used" | "expired" }
+ * Body: { id: number, reason?: "used" | "expired" | "tossed" }
  */
 export async function DELETE(request: Request) {
   const user = await requireUser();

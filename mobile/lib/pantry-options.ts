@@ -3,6 +3,13 @@
  * Shared by the Kitchen tab and the photo scan review screen.
  */
 
+/** The three kitchen areas, in tab order */
+export const KITCHEN_AREAS = [
+  { key: "fridge", label: "Fridge" },
+  { key: "spice", label: "Spice rack" },
+  { key: "pantry", label: "Pantry" },
+] as const;
+
 export const QUANTITIES = [
   0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32, 48, 64,
 ];

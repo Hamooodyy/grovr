@@ -25,6 +25,10 @@ export const DAY_PREFIX = "day:";
 export const FOOD_PREFIX = "food:";
 /** Cached ingredient lists for "don't eat" entries with no fixed list (shared by all users) */
 export const DIET_PREFIX = "diet:";
+/** Saved recipe steps, keyed by a hash of the whole steps prompt (recipe + what they don't eat) */
+export const STEPS_PREFIX = "steps:";
+/** AI answers { days, needsFridge }, keyed by "<area>:<food name>" (shared by all users) */
+export const SHELF_PREFIX = "shelf:v3:";
 
 export async function kvGet<T>(key: string): Promise<T | null> {
   try {

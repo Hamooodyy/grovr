@@ -21,6 +21,7 @@ import { LetsCookButton } from "../../components/LetsCookButton";
 import { BrandedLoader } from "../../components/BrandedLoader";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
+import { PantryEditSheet } from "../../components/PantryEditSheet";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -66,6 +67,8 @@ export default function HomeScreen() {
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [recipesLoading, setRecipesLoading] = useState(false);
   const [toast, setToast] = useState("");
+  // A Use soon row opens its edit sheet here, which asks "Still good?" first
+  const [checking, setChecking] = useState<PantryItemResponse | null>(null);
   const preview = usePreview();
   const previewRef = useRef(preview);
   const scrollRef = useRef<ScrollView>(null);
@@ -246,7 +249,7 @@ export default function HomeScreen() {
                 <Row
                   key={item.id}
                   label={item.name.charAt(0).toUpperCase() + item.name.slice(1)}
-                  onPress={() => router.push("/(tabs)/pantry")}
+                  onPress={() => setChecking(item)}
                   trail={
                     <View style={styles.trail}>
                       <Text style={[text.smallStrong, { color: role.clay }]}>{expiryWord(item, daysUntilExpiry(item))}</Text>
@@ -272,6 +275,15 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
+      <PantryEditSheet
+        item={checking}
+        onClose={() => setChecking(null)}
+        onSaved={(saved) => setPantry((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))}
+        onRemoved={(gone) => {
+          setPantry((prev) => prev.filter((p) => p.id !== gone.id));
+          setToast(`Removed ${gone.name.toLowerCase()}.`);
+        }}
+      />
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </View>
   );

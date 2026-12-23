@@ -222,22 +222,48 @@ export function inferCategory(canonicalName: string): PantryCategory {
 }
 
 /**
- * Returns the estimated shelf life in days for an item.
+ * Condiments and preserved foods keep for months once opened, wherever they're stored.
+ * Without this, a bottle of sriracha in the fridge got the fridge default of 5 days.
+ */
+const CONDIMENT_KEYWORDS = [
+  "sriracha", "ketchup", "mustard", "mayo", "hot sauce", "chili sauce", "chili crisp", "gochujang",
+  "hoisin", "fish sauce", "oyster sauce", "soy sauce", "worcestershire", "bbq sauce", "barbecue sauce",
+  "teriyaki", "sweet chili", "miso", "tahini", "jam", "jelly", "preserves", "marmalade", "pickle",
+  "relish", "capers", "horseradish", "dressing", "vinegar",
+];
+const CONDIMENT_DAYS = 180;
+/** Not condiments even though they contain one's name ("mustard greens", "mustard seed", "ground mustard") */
+const NOT_CONDIMENT = ["greens", "seed", "powder", "ground "];
+
+/**
+ * Shelf life from the fixed lists only: a known item, or a condiment. Null when neither applies,
+ * so the server can ask the AI (lib/shelf-life.ts) before falling back to the area default.
  * Matches overrides by singular or plural name ("bell pepper" ↔ "bell peppers").
  */
+export function knownShelfLifeDays(canonicalName: string): number | null {
+  const name = canonicalName.toLowerCase().trim();
+  const singular = name.endsWith("s") ? name.slice(0, -1) : name;
+  const listed = ITEM_SHELF_LIFE[name] ?? ITEM_SHELF_LIFE[`${name}s`] ?? ITEM_SHELF_LIFE[singular];
+  if (listed != null) return listed;
+  if (CONDIMENT_KEYWORDS.some((kw) => name.includes(kw)) && !NOT_CONDIMENT.some((w) => name.includes(w))) {
+    return CONDIMENT_DAYS;
+  }
+  return null;
+}
+
+/** Shelf life in days from the fixed lists, else the default for where it's stored. */
 export function getShelfLifeDays(
   canonicalName: string,
   category: PantryCategory
 ): number {
-  const name = canonicalName.toLowerCase().trim();
-  const singular = name.endsWith("s") ? name.slice(0, -1) : name;
-  return (
-    ITEM_SHELF_LIFE[name] ??
-    ITEM_SHELF_LIFE[`${name}s`] ??
-    ITEM_SHELF_LIFE[singular] ??
-    SHELF_LIFE_DAYS[category] ??
-    SHELF_LIFE_DAYS.pantry
-  );
+  return knownShelfLifeDays(canonicalName) ?? SHELF_LIFE_DAYS[category] ?? SHELF_LIFE_DAYS.pantry;
+}
+
+/** A date `days` days after `from`. */
+export function addDays(from: Date, days: number): Date {
+  const d = new Date(from);
+  d.setDate(d.getDate() + days);
+  return d;
 }
 
 /**
@@ -255,16 +281,18 @@ export function computeExpiry(
 }
 
 /**
- * Expiry and status for a stored pantry item, computed from addedAt + current rules
- * (not the stored estimatedExpiry) so rule fixes and category changes apply immediately.
+ * Expiry and status for a stored pantry item. The stored estimatedExpiry is the source of truth:
+ * it's set when the item is added (from the AI shelf-life estimate), moved by "Still good",
+ * and recalculated when its area changes. Older rows without one fall back to the fixed rules.
  */
 export function getItemFreshness(item: {
   canonicalName: string;
   category: string | null;
   addedAt: Date;
+  estimatedExpiry?: Date | null;
 }): { estimatedExpiry: Date; status: PantryItemStatus } {
   const category = (item.category as PantryCategory | null) ?? inferCategory(item.canonicalName);
-  const estimatedExpiry = computeExpiry(item.addedAt, item.canonicalName, category);
+  const estimatedExpiry = item.estimatedExpiry ?? computeExpiry(item.addedAt, item.canonicalName, category);
   return { estimatedExpiry, status: computeStatus(estimatedExpiry) };
 }
 

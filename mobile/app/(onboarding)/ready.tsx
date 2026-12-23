@@ -23,6 +23,7 @@ export default function ReadyScreen() {
     frequency: string;
     likes: string;
     dislikes: string;
+    restrictions: string;
     cookingTimes: string;
     servingSize: string;
   }>();
@@ -46,11 +47,13 @@ export default function ReadyScreen() {
 
       const likes: string[] = JSON.parse(params.likes || "[]");
       const dislikes: string[] = JSON.parse(params.dislikes || "[]");
+      const restrictions: string[] = JSON.parse(params.restrictions || "[]");
       const cookingTimes: string[] = JSON.parse(params.cookingTimes || "[]");
 
       const preferences = [
         ...likes.map((p) => ({ preference: p, type: "like" })),
         ...dislikes.map((p) => ({ preference: p, type: "dislike" })),
+        ...restrictions.map((p) => ({ preference: p, type: "restriction" })),
       ];
 
       await updateOnboarding(token, {

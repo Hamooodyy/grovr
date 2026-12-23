@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { space } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
-import { PillInput } from "../../components/PillInput";
+import { RestrictionsPicker } from "../../components/RestrictionsPicker";
 import { OnboardingStep, Question } from "../../components/OnboardingStep";
 import { usePreview } from "../../lib/dev-preview";
 
@@ -31,19 +31,16 @@ export default function FoodPreferencesScreen() {
     frequency: string;
   }>();
   const [likes, setLikes] = useState<string[]>(preview ? ["Chicken", "Vegetables", "Pasta", "Mediterranean"] : []);
-  const [dislikeText, setDislikeText] = useState("");
-  const [dislikes, setDislikes] = useState<string[]>(preview ? ["Shellfish", "Cilantro"] : []);
+  const [restrictions, setRestrictions] = useState<string[]>(preview ? ["Dairy-free"] : []);
+  // "Other" restrictions (allergies, foods they never eat): saved as type "dislike", a hard rule
+  const [dislikes, setDislikes] = useState<string[]>(preview ? ["Shellfish"] : []);
 
   function toggleLike(item: string) {
     setLikes((prev) => (prev.includes(item) ? prev.filter((l) => l !== item) : [...prev, item]));
   }
 
-  function addDislike() {
-    const trimmed = dislikeText.trim();
-    if (trimmed && !dislikes.includes(trimmed)) {
-      setDislikes((prev) => [...prev, trimmed]);
-      setDislikeText("");
-    }
+  function toggleRestriction(item: string) {
+    setRestrictions((prev) => (prev.includes(item) ? prev.filter((r) => r !== item) : [...prev, item]));
   }
 
   const canContinue = likes.length > 0;
@@ -63,6 +60,7 @@ export default function FoodPreferencesScreen() {
                 ...params,
                 likes: JSON.stringify(likes),
                 dislikes: JSON.stringify(dislikes),
+                restrictions: JSON.stringify(restrictions),
               },
             });
           }}
@@ -77,28 +75,14 @@ export default function FoodPreferencesScreen() {
         </View>
       </Question>
 
-      <Question title="Anything you don't eat?">
-        <View style={styles.dislikes}>
-          <PillInput
-            label="Food you don't eat"
-            value={dislikeText}
-            onChangeText={setDislikeText}
-            onSubmit={addDislike}
-            placeholder="Shellfish, gluten, cilantro"
-          />
-          {dislikes.length > 0 && (
-            <View style={styles.chips}>
-              {dislikes.map((item) => (
-                <Chip
-                  key={item}
-                  label={item}
-                  removable
-                  onPress={() => setDislikes((prev) => prev.filter((d) => d !== item))}
-                />
-              ))}
-            </View>
-          )}
-        </View>
+      <Question title="Any dietary restrictions?">
+        <RestrictionsPicker
+          selected={restrictions}
+          onToggle={toggleRestriction}
+          others={dislikes}
+          onAddOther={(name) => setDislikes((prev) => [...prev, name])}
+          onRemoveOther={(name) => setDislikes((prev) => prev.filter((d) => d !== name))}
+        />
       </Question>
     </OnboardingStep>
   );
@@ -106,5 +90,4 @@ export default function FoodPreferencesScreen() {
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
-  dislikes: { gap: space[3] },
 });

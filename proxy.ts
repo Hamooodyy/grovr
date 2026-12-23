@@ -9,7 +9,11 @@ const isPublicRoute = createRouteMatcher([
   "/opengraph-image(.*)",
   // Landing page app screenshots and demo video
   "/steps(.*)",
-  "/api(.*)",
+  // The only API routes open without signing in. Every other /api route needs a signed-in user here,
+  // in addition to the requireUser() check inside each route, so a new route can't be left open by mistake.
+  "/api/health",
+  "/api/search(.*)",
+  "/api/waitlist",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {

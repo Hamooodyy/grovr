@@ -67,7 +67,6 @@ export async function POST(request: Request) {
     const checked = await generateSafe({
       filter: await buildDietFilter(ctx),
       what: "chat recipes",
-      clerkUserId: userId,
       generate: (note) => runRecipeChat({ ctx, messages, mealType: mealTypeFor(body.localHour), note }),
       recipesOf: (r) => r.recipes,
     });

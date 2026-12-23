@@ -9,12 +9,10 @@ import {
   getPantryItems,
   addPantryItem,
   deletePantryItem,
-  updatePantryItem,
   type PantryItemResponse,
   ApiError,
 } from "../../lib/api";
 import { layout, role, space, text } from "../../lib/theme";
-import { Chip } from "../../components/Chip";
 import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
 import { Row } from "../../components/Row";
@@ -24,7 +22,8 @@ import { WheelPicker } from "../../components/WheelPicker";
 import { useCookingBarSpace } from "../../components/ContinueCookingBar";
 import { DOT } from "../../components/RecipeCard";
 import { Toast } from "../../components/Toast";
-import { QUANTITIES, UNITS, quantityOptions } from "../../lib/pantry-options";
+import { PantryEditSheet } from "../../components/PantryEditSheet";
+import { QUANTITIES, UNITS } from "../../lib/pantry-options";
 import { takeFlash } from "../../lib/flash";
 import { usePreview } from "../../lib/dev-preview";
 import { endCook, getCookSession, startCook, startTimer, updateCook } from "../../lib/cook-session";
@@ -85,9 +84,6 @@ export default function PantryScreen() {
 
   // Edit state
   const [editingItem, setEditingItem] = useState<PantryItemResponse | null>(null);
-  const [editQty, setEditQty] = useState(1);
-  const [editUnit, setEditUnit] = useState("ct");
-  const [editCategory, setEditCategory] = useState("fridge");
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -215,7 +211,9 @@ export default function PantryScreen() {
       setShowAdd(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-      if (data.merged) {
+      if (data.item.belongsIn === "fridge" && data.item.category !== "fridge") {
+        setToast(`${capitalize(trimmed)} is usually kept in the fridge. Tap it to move it.`);
+      } else if (data.merged) {
         setToast(`Updated ${trimmed} quantity.`);
       } else if (data.duplicate) {
         Alert.alert(
@@ -253,36 +251,11 @@ export default function PantryScreen() {
 
   function openEdit(item: PantryItemResponse) {
     setEditingItem(item);
-    setEditQty(item.quantity ?? 1);
-    setEditUnit(item.unit ?? "ct");
-    setEditCategory(getCategory(item));
   }
 
-  async function saveEdit() {
-    if (!editingItem) return;
-    try {
-      const token = await getTokenRef.current();
-      if (!token) return;
-      await updatePantryItem(token, {
-        id: editingItem.id,
-        quantity: editQty,
-        unit: editUnit,
-        category: editCategory,
-      });
-      setItems((prev) =>
-        prev.map((i) =>
-          i.id === editingItem.id
-            ? { ...i, quantity: editQty, unit: editUnit, category: editCategory as PantryItemResponse["category"] }
-            : i
-        )
-      );
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      fetchItems(); // category change can change freshness status
-    } catch {
-      Alert.alert("Error", "Failed to update");
-    } finally {
-      setEditingItem(null);
-    }
+  function handleEdited(saved: PantryItemResponse) {
+    setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)));
+    fetchItems(); // category change can change freshness status
   }
 
   function renderLeftActions(item: PantryItemResponse) {
@@ -359,7 +332,11 @@ export default function PantryScreen() {
           renderItem={({ item }) => {
             const st = STATUS_WORD[item.status] ?? STATUS_WORD.fresh;
             const hasQty = item.quantity != null && item.unit;
-            const detail = hasQty
+            // Something that has to be kept cold, stored elsewhere, says so in place of when it was added
+            const misplaced = item.belongsIn === "fridge" && item.category !== "fridge";
+            const detail = misplaced
+              ? `${hasQty ? `${item.quantity} ${item.unit}${DOT}` : ""}Usually kept in the fridge`
+              : hasQty
               ? `${item.quantity} ${item.unit}${DOT}added ${daysAgo(item.addedAt)}`
               : item.category === "spice"
               ? "Staple"
@@ -369,6 +346,7 @@ export default function PantryScreen() {
                 <Row
                   label={capitalize(item.name)}
                   detail={detail}
+                  detailColor={misplaced ? role.clay : undefined}
                   onPress={() => openEdit(item)}
                   trail={
                     <View style={styles.trail}>
@@ -412,46 +390,15 @@ export default function PantryScreen() {
         </View>
       </Sheet>
 
-      {/* Edit sheet */}
-      <Sheet
-        visible={editingItem !== null}
+      <PantryEditSheet
+        item={editingItem}
         onClose={() => setEditingItem(null)}
-        title={editingItem ? `Edit ${editingItem.name.toLowerCase()}` : "Edit"}
-      >
-        <View style={styles.sheetBody}>
-          <View style={styles.areas}>
-            {CATEGORY_ORDER.map((cat) => (
-              <Chip
-                key={cat}
-                label={CATEGORY_META[cat].label}
-                selected={editCategory === cat}
-                onPress={() => setEditCategory(cat)}
-                style={styles.area}
-              />
-            ))}
-          </View>
-          <View style={styles.wheels}>
-            <View style={styles.wheelCol}>
-              <Text style={[text.smallStrong, { color: role.ink }]}>Quantity</Text>
-              {/* Includes the item's own quantity (e.g. 15 eggs from a scan) so it shows correctly */}
-              <WheelPicker
-                label="Quantity"
-                values={quantityOptions(editingItem?.quantity ?? 1)}
-                selected={editQty}
-                onChange={setEditQty}
-              />
-            </View>
-            <View style={styles.wheelCol}>
-              <Text style={[text.smallStrong, { color: role.ink }]}>Unit</Text>
-              <WheelPicker label="Unit" values={UNITS} selected={editUnit} onChange={setEditUnit} />
-            </View>
-          </View>
-        </View>
-        <View style={styles.sheetActions}>
-          <Button title="Save" onPress={saveEdit} />
-          <Button title="Cancel" variant="quiet" onPress={() => setEditingItem(null)} />
-        </View>
-      </Sheet>
+        onSaved={handleEdited}
+        onRemoved={(gone) => {
+          setItems((prev) => prev.filter((i) => i.id !== gone.id));
+          setToast(`Removed ${gone.name.toLowerCase()}.`);
+        }}
+      />
 
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </GestureHandlerRootView>
@@ -473,8 +420,6 @@ const styles = StyleSheet.create({
   empty: { flex: 1, justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2] },
   emptyButton: { marginTop: space[4] },
   sheetBody: { gap: 20 },
-  areas: { flexDirection: "row", gap: space[2] },
-  area: { flex: 1, paddingHorizontal: 0 },
   wheels: { flexDirection: "row", gap: space[3] },
   wheelCol: { flex: 1, gap: space[2] },
   sheetActions: { gap: 10, marginTop: 20 },
