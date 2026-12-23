@@ -11,7 +11,7 @@ import {
   InstrumentSans_600SemiBold,
 } from "@expo-google-fonts/instrument-sans";
 import { getOnboarding } from "../lib/api";
-import { registerIfAllowed } from "../lib/notifications";
+import { askAndRegister } from "../lib/notifications";
 import { BrandedLoader } from "../components/BrandedLoader";
 import { CouldNotConnect } from "../components/CouldNotConnect";
 
@@ -102,10 +102,11 @@ function AuthGate() {
     }
   }, [isLoaded, isSignedIn, sessionId, onboardingChecked, onboardingDone, onboardingError, segments]);
 
-  // Signed in and set up: keep this phone registered for the daily notification (if allowed)
+  // Signed in and set up: ask for notifications the first time (iOS shows its popup only once,
+  // to new and existing users who haven't answered yet), then keep this phone registered if allowed
   const ready = isLoaded && !!isSignedIn && onboardingChecked && onboardingDone;
   useEffect(() => {
-    if (ready) registerIfAllowed(getToken);
+    if (ready) askAndRegister(getToken);
   }, [ready, sessionId]);
 
   // Tapping the daily notification opens the recipe chat with its question typed in (not sent).

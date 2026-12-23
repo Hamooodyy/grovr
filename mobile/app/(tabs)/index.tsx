@@ -22,8 +22,6 @@ import { BrandedLoader } from "../../components/BrandedLoader";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
 import { PantryEditSheet } from "../../components/PantryEditSheet";
-import * as SecureStore from "expo-secure-store";
-import { askAndRegister, pushPermission } from "../../lib/notifications";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -56,9 +54,6 @@ function listWords(names: string[]): string {
   return list.charAt(0).toUpperCase() + list.slice(1);
 }
 
-/** Remembers that the daily-idea card was answered, so it shows once */
-const DAILY_IDEA_ASKED = "grovr.dailyIdeaAsked";
-
 export default function HomeScreen() {
   const router = useRouter();
   const { getToken, sessionId } = useAuth();
@@ -72,23 +67,6 @@ export default function HomeScreen() {
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [recipesLoading, setRecipesLoading] = useState(false);
   const [toast, setToast] = useState("");
-  // One-time offer of the daily notification, while iOS hasn't asked yet ("Not now" remembers)
-  const [offerDailyIdea, setOfferDailyIdea] = useState(false);
-  useEffect(() => {
-    (async () => {
-      const said = await SecureStore.getItemAsync(DAILY_IDEA_ASKED).catch(() => null);
-      if (!said && (await pushPermission()) === "undetermined") setOfferDailyIdea(true);
-    })();
-  }, []);
-
-  async function answerDailyIdea(turnOn: boolean) {
-    setOfferDailyIdea(false);
-    await SecureStore.setItemAsync(DAILY_IDEA_ASKED, "yes").catch(() => {});
-    if (!turnOn) return;
-    const permission = await askAndRegister(() => getTokenRef.current());
-    if (permission === "granted") setToast("You'll get one idea a day, around 11:30 AM Eastern.");
-  }
-
   // A Use soon row opens its edit sheet here, which asks "Still good?" first
   const [checking, setChecking] = useState<PantryItemResponse | null>(null);
   const preview = usePreview();
@@ -258,21 +236,6 @@ export default function HomeScreen() {
 
         {/* Recipe chat entry: always visible, even while picks load */}
         <AskBar />
-
-        {offerDailyIdea && (
-          <View style={styles.bare}>
-            <View style={{ gap: space[1] }}>
-              <Text style={[text.heading, { color: role.ink }]}>Want one idea a day?</Text>
-              <Text style={[text.body, { color: role.muted }]}>
-                A lunch or dinner idea from what's in your kitchen, around 11:30 AM. Turn it off anytime in Profile.
-              </Text>
-            </View>
-            <View style={styles.bareActions}>
-              <Button title="Turn on" onPress={() => answerDailyIdea(true)} />
-              <Button title="Not now" variant="quiet" onPress={() => answerDailyIdea(false)} />
-            </View>
-          </View>
-        )}
 
         {/* Use soon */}
         {hasPantry && useSoon.length > 0 && (
