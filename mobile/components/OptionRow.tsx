@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { layout, role, space, text } from "../lib/theme";
 import { Mark } from "./Mark";
 
@@ -8,18 +8,27 @@ interface OptionRowProps {
   onPress: () => void;
   /** radio: one answer (circle). check: several (square) */
   kind?: "radio" | "check";
+  /** A muted line under the label; the row grows to 76 and the label is always strong */
+  detail?: string;
 }
 
 /** A choice on a hairline row, with its Mark on the right. Wrap a list of them in <OptionList>. */
-export function OptionRow({ label, selected, onPress, kind = "radio" }: OptionRowProps) {
+export function OptionRow({ label, selected, onPress, kind = "radio", detail }: OptionRowProps) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole={kind === "radio" ? "radio" : "checkbox"}
       accessibilityState={{ checked: selected }}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: role.sand }]}
+      style={({ pressed }) => [styles.row, detail ? styles.tall : null, pressed && { backgroundColor: role.sand }]}
     >
-      <Text style={[selected ? text.strong : text.body, styles.label]}>{label}</Text>
+      {detail ? (
+        <View style={styles.words}>
+          <Text style={[text.strong, styles.label]}>{label}</Text>
+          <Text style={[text.small, { color: role.muted }]}>{detail}</Text>
+        </View>
+      ) : (
+        <Text style={[selected ? text.strong : text.body, styles.label]}>{label}</Text>
+      )}
       <Mark on={selected} kind={kind} />
     </Pressable>
   );
@@ -35,4 +44,6 @@ const styles = StyleSheet.create({
     borderBottomColor: role.line,
   },
   label: { flex: 1, color: role.ink },
+  tall: { minHeight: 76, paddingVertical: space[3] },
+  words: { flex: 1, gap: 2 },
 });

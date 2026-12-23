@@ -130,9 +130,9 @@ export interface HouseholdView {
   /** Pending invites sent from this household; only the sender can cancel */
   sentInvites: Array<{ id: number; email: string; sentByMe: boolean }>;
   /** Pending invites to me, from other households */
-  invites: Array<{ id: number; fromFirstName: string; householdOwnerFirstName: string }>;
+  invites: Array<{ id: number; fromName: string; fromFirstName: string; householdOwnerFirstName: string }>;
   /** Invites to me that were cancelled before I answered (shown once) */
-  cancelledInvites: Array<{ id: number; fromFirstName: string }>;
+  cancelledInvites: Array<{ id: number; fromName: string; fromFirstName: string }>;
   /** One-time message, e.g. after being removed (cleared once read) */
   notice: string | null;
 }
@@ -169,10 +169,12 @@ export async function householdView(profile: Profile, myEmails: string[]): Promi
     const rows = incoming.rows as Array<{ id: number; status: string; household_id: number; name: string | null; email: string | null }>;
     for (const r of rows) {
       const from = firstName(r.name, r.email);
+      // Full name for "Sam Patel and Jordan Lee each invited you"
+      const fromName = r.name?.trim() || from;
       if (r.status === "pending") {
-        invites.push({ id: r.id, fromFirstName: from, householdOwnerFirstName: await ownerFirstName(r.household_id) });
+        invites.push({ id: r.id, fromName, fromFirstName: from, householdOwnerFirstName: await ownerFirstName(r.household_id) });
       } else {
-        cancelledInvites.push({ id: r.id, fromFirstName: from });
+        cancelledInvites.push({ id: r.id, fromName, fromFirstName: from });
       }
     }
     invites = invites.slice(0, 10);

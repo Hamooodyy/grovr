@@ -38,6 +38,7 @@ import { HouseholdSection } from "../../components/household/HouseholdSection";
 import { HouseholdInviteSheet } from "../../components/household/HouseholdInviteSheet";
 import { MemberSheet } from "../../components/household/MemberSheet";
 import { memberFirstName } from "../../components/household/names";
+import { ConfirmSheet, type ConfirmRequest } from "../../components/ConfirmSheet";
 import { unregisterPush } from "../../lib/notifications";
 
 /** A heading with its controls 12 below. */
@@ -107,6 +108,7 @@ export default function ProfileScreen() {
   const [householdView, setHouseholdView] = useState<HouseholdView | null>(null);
   const [inviting, setInviting] = useState(false);
   const [memberActions, setMemberActions] = useState<HouseholdMember | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const lastHouseholdId = useRef<number | null>(null);
 
   // Profile state
@@ -220,72 +222,84 @@ export default function ProfileScreen() {
     loadHousehold();
   }
 
+  // Household confirmations use Grovr's own sheet, not the phone's alert. After the member sheet,
+  // wait for it to slide away: iOS can't show a second sheet while one is closing.
+  function askAfterSheet(request: ConfirmRequest) {
+    setMemberActions(null);
+    setTimeout(() => setConfirm(request), 320);
+  }
+
   function confirmLeave() {
     if (!householdView) return;
     const others = householdView.members.filter((m) => !m.isMe);
     if (householdView.role === "owner" && others.length > 0) {
-      Alert.alert("Make someone else the owner first", "Tap a member and choose Make owner, then you can leave.");
+      setConfirm({
+        title: "Make someone else the owner first",
+        message: "Tap a member and choose Make owner. Then you can leave the household.",
+        confirmLabel: "",
+        noticeOnly: true,
+        cancelLabel: "OK",
+      });
       return;
     }
-    Alert.alert(`Leave ${householdView.ownerFirstName}'s household?`, "You'll keep a copy of the kitchen, list and recipes.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Leave",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await withToken(leaveHousehold);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            setToast("You left the household. Your kitchen and list are your own.");
-          } catch {
-            setToast("Couldn't leave. Please try again.");
-          }
-          loadHousehold();
-        },
+    setConfirm({
+      title: `Leave ${householdView.ownerFirstName}'s household?`,
+      message: "You'll keep a copy of the kitchen, list and recipes.",
+      confirmLabel: "Leave household",
+      busyLabel: "Leaving...",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          await withToken(leaveHousehold);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setToast("You left the household. Your kitchen and list are your own.");
+        } catch {
+          setToast("Couldn't leave. Please try again.");
+        }
+        await loadHousehold();
       },
-    ]);
+    });
   }
 
   function confirmMakeOwner(m: HouseholdMember) {
-    setMemberActions(null);
     const name = memberFirstName(m);
-    Alert.alert(`Make ${name} the owner?`, `${name} will be able to remove people. You'll stay in the household.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Make owner",
-        onPress: async () => {
-          try {
-            await withToken((t) => makeHouseholdOwner(t, m.profileId));
-            setToast(`${name} is now the owner.`);
-          } catch {
-            setToast("Couldn't change the owner. Please try again.");
-          }
-          loadHousehold();
-        },
+    askAfterSheet({
+      title: `Make ${name} the owner?`,
+      message: `${name} will be able to remove people. You'll stay in the household.`,
+      confirmLabel: `Make ${name} owner`,
+      busyLabel: "Saving...",
+      onConfirm: async () => {
+        try {
+          await withToken((t) => makeHouseholdOwner(t, m.profileId));
+          setToast(`${name} is now the owner.`);
+        } catch {
+          setToast("Couldn't change the owner. Please try again.");
+        }
+        await loadHousehold();
       },
-    ]);
+    });
   }
 
   function confirmRemove(m: HouseholdMember) {
-    setMemberActions(null);
     const name = memberFirstName(m);
-    Alert.alert(`Remove ${name} from the household?`, `${name} keeps a copy of the kitchen, list and recipes.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await withToken((t) => removeHouseholdMember(t, m.profileId));
-            setToast(`${name} was removed.`);
-          } catch {
-            setToast("Couldn't remove them. Please try again.");
-          }
-          loadHousehold();
-        },
+    askAfterSheet({
+      title: `Remove ${name} from the household?`,
+      message: `${name} keeps a copy of the kitchen, list and recipes.`,
+      confirmLabel: `Remove ${name}`,
+      busyLabel: "Removing...",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          await withToken((t) => removeHouseholdMember(t, m.profileId));
+          setToast(`${name} was removed.`);
+        } catch {
+          setToast("Couldn't remove them. Please try again.");
+        }
+        await loadHousehold();
       },
-    ]);
+    });
   }
+
 
   async function save(updates: Record<string, unknown>) {
     try {
@@ -567,6 +581,7 @@ export default function ProfileScreen() {
       </ScrollView>
 
       <HouseholdInviteSheet visible={inviting} onClose={() => setInviting(false)} onSend={sendInvite} />
+      <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />
       <MemberSheet
         member={memberActions}
         onClose={() => setMemberActions(null)}
