@@ -4,6 +4,17 @@ import { cacheEnd, getOpenAI, logCacheUse, PROMPT_CACHE_KEYS, RECIPE_MODEL } fro
 import { DIET_RULES, INGREDIENT_FORMAT_RULES, loadRecipeContext, SAFETY_RULES } from "@/lib/recipe-context";
 import { clientIp, limitResponse, release, reserve, resolveUserDate } from "@/lib/daily-limit";
 import { buildDietFilter, generateSafe } from "@/lib/diet-check";
+import { z } from "zod";
+import { itemName, localDate as localDateField, recipeTitle } from "@/lib/validate";
+
+// Titles to skip and the must-use ingredient go into the prompt, so they're capped
+const SuggestBody = z.object({
+  count: z.number().int().min(1).max(6).optional(),
+  exclude: z.array(recipeTitle).max(60).optional(),
+  localDate: localDateField.optional(),
+  ingredient: itemName.optional(),
+  localHour: z.number().int().min(0).max(23).optional(),
+});
 
 // gpt-6-luna takes ~20-35s for a 4-recipe batch, so allow up to 60s on Vercel
 export const maxDuration = 60;
@@ -66,18 +77,26 @@ export async function POST(request: Request) {
   let mustUseIngredient: string | null = null;
   let mealType: "breakfast" | "lunch" | "dinner" = "dinner";
   let localDate: unknown;
-  try {
-    const body = await request.json();
-    if (body.count && typeof body.count === "number") recipeCount = Math.min(body.count, 6);
-    if (Array.isArray(body.exclude)) excludeTitles = body.exclude;
+  // No body at all means the defaults; a body with the wrong shape is a 400
+  const text = await request.text();
+  if (text.trim()) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+    const parsed = SuggestBody.safeParse(raw);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    const body = parsed.data;
+    if (body.count) recipeCount = body.count;
+    excludeTitles = body.exclude ?? [];
     localDate = body.localDate;
-    if (typeof body.ingredient === "string" && body.ingredient.trim()) mustUseIngredient = body.ingredient.trim();
-    if (typeof body.localHour === "number") {
+    if (body.ingredient) mustUseIngredient = body.ingredient;
+    if (body.localHour !== undefined) {
       const h = body.localHour;
       mealType = h < 11 ? "breakfast" : h < 15 ? "lunch" : "dinner";
     }
-  } catch {
-    // No body or invalid JSON — use defaults
   }
 
   const profile = await getProfile(userId);

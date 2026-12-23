@@ -4,6 +4,10 @@ import { db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { normalizeUnit, convertUnits, sameFamily } from "@/lib/units";
+import { z } from "zod";
+import { readBody, recipeIngredient } from "@/lib/validate";
+
+const DeductBody = z.object({ ingredients: z.array(recipeIngredient).max(60) });
 
 // Staples that don't get deducted — you don't "run out" of these from one recipe
 const STAPLES = new Set([
@@ -75,9 +79,13 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const body = await request.json();
-  const ingredients: Array<{ name: string; quantity: string; unit: string; inPantry: boolean }> =
-    body.ingredients ?? [];
+  const parsed = await readBody(request, DeductBody);
+  if ("response" in parsed) return parsed.response;
+  const ingredients = parsed.data.ingredients.map((i) => ({
+    name: i.name,
+    quantity: i.quantity ?? "",
+    unit: i.unit ?? "",
+  }));
 
   // Staples aren't deducted
   const toDeduct = ingredients.filter(

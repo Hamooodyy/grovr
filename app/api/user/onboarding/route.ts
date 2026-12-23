@@ -3,9 +3,26 @@ import { getOrCreateProfile, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { userProfiles, userFoodPreferences } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { readBody } from "@/lib/validate";
 
 /** The preference types this route replaces as a set */
 const REPLACED_TYPES = ["like", "dislike", "restriction"] as const;
+
+// Choice values are short codes ("few_times", "3_4"); length caps rather than exact lists, so older app versions still save
+const choice = z.string().max(30).nullable();
+const OnboardingBody = z.object({
+  householdType: choice.optional(),
+  cookingFrequency: choice.optional(),
+  cookingTimes: z.array(z.string().max(30)).max(10).optional(),
+  servingSize: choice.optional(),
+  onboardingDone: z.boolean().optional(),
+  // Preferences go into every recipe prompt, so each is capped
+  preferences: z
+    .array(z.object({ preference: z.string().trim().min(1).max(200), type: z.string().max(20) }))
+    .max(200)
+    .optional(),
+});
 
 /**
  * GET /api/user/onboarding
@@ -48,7 +65,9 @@ export async function PUT(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
+  const parsed = await readBody(request, OnboardingBody);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
 
   const profile = await getOrCreateProfile(userId);
 
@@ -67,10 +86,9 @@ export async function PUT(request: Request) {
 
   // Replace likes, dislikes and restrictions if provided. "Not a fan of" (type "avoid") has its own
   // route and is left alone here, so a Profile save from any app version can't wipe it.
-  if (body.preferences !== undefined && Array.isArray(body.preferences)) {
-    const replaced = body.preferences.filter(
-      (p: { preference?: unknown; type?: unknown }) =>
-        typeof p?.preference === "string" && REPLACED_TYPES.includes(p.type as (typeof REPLACED_TYPES)[number])
+  if (body.preferences !== undefined) {
+    const replaced = body.preferences.filter((p) =>
+      REPLACED_TYPES.includes(p.type as (typeof REPLACED_TYPES)[number])
     );
     const clearOld = db
       .delete(userFoodPreferences)
@@ -86,7 +104,7 @@ export async function PUT(request: Request) {
       await db.batch([
         clearOld,
         db.insert(userFoodPreferences).values(
-          replaced.map((p: { preference: string; type: string }) => ({
+          replaced.map((p) => ({
             userId: profile.id,
             preference: p.preference,
             type: p.type,

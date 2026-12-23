@@ -3,6 +3,15 @@ import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recipeFeedback } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { z } from "zod";
+import { readBody, recipeTitle } from "@/lib/validate";
+
+const FeedbackBody = z.object({
+  recipeTitle,
+  feedback: z.enum(["like", "dislike", "neutral"]),
+  reason: z.string().max(1000).nullish(),
+  mode: z.enum(["toggle", "set"]).optional(),
+});
 
 
 /**
@@ -51,17 +60,13 @@ export async function POST(request: Request) {
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  const body = await request.json();
-  if (!body.recipeTitle || !body.feedback) {
-    return NextResponse.json({ error: "recipeTitle and feedback required" }, { status: 400 });
-  }
-  if (!["like", "dislike", "neutral"].includes(body.feedback)) {
-    return NextResponse.json({ error: "feedback must be like, dislike, or neutral" }, { status: 400 });
-  }
+  const parsed = await readBody(request, FeedbackBody);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
   const setMode = body.mode === "set";
   // Reasons only apply to dislikes; cap length since it goes into the LLM prompt
   const reason: string | null =
-    body.feedback === "dislike" && typeof body.reason === "string" && body.reason.trim()
+    body.feedback === "dislike" && body.reason?.trim()
       ? body.reason.trim().slice(0, 300)
       : null;
 

@@ -7,6 +7,28 @@ import { isPantryCategory, serializeItems, upsertPantryItem } from "@/lib/pantry
 import { isFood, notFoodResponse } from "@/lib/food-check";
 import { addDays, computeStatus, inferCategory } from "@/lib/freshness";
 import { estimateShelfLife } from "@/lib/shelf-life";
+import { z } from "zod";
+import { amount, id, itemName, kitchenArea, readBody, unit } from "@/lib/validate";
+
+const AddBody = z.object({
+  name: itemName,
+  quantity: amount,
+  unit: unit.nullish(),
+  category: kitchenArea.optional(),
+});
+
+const EditBody = z.object({
+  id,
+  quantity: amount.optional(),
+  unit: unit.nullish(),
+  category: kitchenArea.optional(),
+  stillGood: z.literal(true).optional(),
+});
+
+const RemoveBody = z.object({
+  id,
+  reason: z.enum(["used", "expired", "tossed"]).optional(),
+});
 
 /**
  * GET /api/pantry
@@ -53,14 +75,10 @@ export async function POST(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
-  const name: string = body.name?.trim();
-  if (!name) {
-    return NextResponse.json({ error: "Name is required" }, { status: 400 });
-  }
-  if (body.quantity == null || typeof body.quantity !== "number" || body.quantity <= 0) {
-    return NextResponse.json({ error: "Quantity is required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, AddBody);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
+  const name = body.name;
 
   if (!(await isFood(name))) return notFoodResponse();
 
@@ -70,8 +88,8 @@ export async function POST(request: Request) {
   const result = await upsertPantryItem(profile.id, {
     name,
     quantity: body.quantity,
-    unit: typeof body.unit === "string" ? body.unit : null,
-    category: isPantryCategory(body.category) ? body.category : undefined,
+    unit: body.unit ?? null,
+    category: body.category,
   });
 
   if (result.merged) {
@@ -97,11 +115,10 @@ export async function PATCH(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
-  const itemId: number = body.id;
-  if (!itemId) {
-    return NextResponse.json({ error: "Item ID is required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, EditBody);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
+  const itemId = body.id;
 
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
@@ -113,7 +130,7 @@ export async function PATCH(request: Request) {
 
   // The expiry depends on the item's shelf life, so changing its area or confirming it's still good
   // needs the stored row
-  const newCategory = isPantryCategory(body.category) ? body.category : null;
+  const newCategory = body.category ?? null;
   if (newCategory || body.stillGood === true) {
     const [item] = await db
       .select()
@@ -161,16 +178,14 @@ export async function DELETE(request: Request) {
   if ("response" in user) return user.response;
   const { userId } = user;
 
-  const body = await request.json();
-  const itemId: number = body.id;
-  if (!itemId) {
-    return NextResponse.json({ error: "Item ID is required" }, { status: 400 });
-  }
+  const parsed = await readBody(request, RemoveBody);
+  if ("response" in parsed) return parsed.response;
+  const itemId = parsed.data.id;
 
   const profile = await getProfile(userId);
   if (!profile) return profileNotFound().response;
 
-  // TODO: log removal reason (body.reason) for future analytics
+  // TODO: log removal reason (parsed.data.reason) for future analytics
   await db
     .delete(pantryItems)
     .where(
