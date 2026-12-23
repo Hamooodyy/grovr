@@ -19,7 +19,6 @@ export default function ReadyScreen() {
   const { getToken } = useAuth();
   const { markOnboardingDone } = useOnboarding();
   const params = useLocalSearchParams<{
-    household: string;
     frequency: string;
     likes: string;
     dislikes: string;
@@ -57,7 +56,6 @@ export default function ReadyScreen() {
       ];
 
       await updateOnboarding(token, {
-        householdType: params.household,
         cookingFrequency: params.frequency,
         cookingTimes,
         servingSize: params.servingSize,

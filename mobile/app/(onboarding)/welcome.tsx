@@ -9,7 +9,6 @@ import { LOGO_SIZE, LOGO_TOP } from "../../components/LogoScreen";
 const BENEFITS = [
   "Cook with what you've got",
   "Buy only what you need",
-  "Forget about asking “what’s for dinner?”",
 ] as const;
 
 export default function WelcomeScreen() {
@@ -42,7 +41,7 @@ export default function WelcomeScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button title="Let's go" onPress={() => router.push("/(onboarding)/household")} />
+        <Button title="Let's go" onPress={() => router.push("/(onboarding)/food-preferences")} />
       </View>
     </View>
   );

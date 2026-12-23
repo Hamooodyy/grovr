@@ -7,6 +7,13 @@ import { OnboardingStep, Question } from "../../components/OnboardingStep";
 import { Tiles } from "../../components/Tiles";
 import { usePreview } from "../../lib/dev-preview";
 
+const FREQUENCY_OPTIONS = [
+  { value: "daily", label: "Almost every day" },
+  { value: "few_times", label: "A few times a week" },
+  { value: "once_twice", label: "1–2 times a week" },
+  { value: "not_often", label: "Not often" },
+] as const;
+
 const TIME_OPTIONS = [
   { value: "15_20", label: "15–20 minutes" },
   { value: "30", label: "30 minutes" },
@@ -25,12 +32,11 @@ export default function CookingPreferencesScreen() {
   const router = useRouter();
   const preview = usePreview();
   const params = useLocalSearchParams<{
-    household: string;
-    frequency: string;
     likes: string;
     dislikes: string;
     restrictions: string;
   }>();
+  const [frequency, setFrequency] = useState<string | null>(preview ? "few_times" : null);
   const [times, setTimes] = useState<string[]>(preview ? ["30", "45_60"] : []);
   const [servings, setServings] = useState<string | null>(preview ? "2" : null);
 
@@ -38,11 +44,11 @@ export default function CookingPreferencesScreen() {
     setTimes((prev) => (prev.includes(value) ? prev.filter((t) => t !== value) : [...prev, value]));
   }
 
-  const canContinue = times.length > 0 && servings;
+  const canContinue = frequency && times.length > 0 && servings;
 
   return (
     <OnboardingStep
-      step={3}
+      step={2}
       footer={
         <Button
           title="Continue"
@@ -53,6 +59,7 @@ export default function CookingPreferencesScreen() {
               pathname: "/(onboarding)/scan",
               params: {
                 ...params,
+                frequency,
                 cookingTimes: JSON.stringify(times),
                 servingSize: servings,
               },
@@ -61,7 +68,20 @@ export default function CookingPreferencesScreen() {
         />
       }
     >
-      <Question title="What's dinner usually like?" first>
+      <Question title="How often do you cook?" first>
+        <OptionList>
+          {FREQUENCY_OPTIONS.map((opt) => (
+            <OptionRow
+              key={opt.value}
+              label={opt.label}
+              selected={frequency === opt.value}
+              onPress={() => setFrequency(opt.value)}
+            />
+          ))}
+        </OptionList>
+      </Question>
+
+      <Question title="How much time do you want to spend cooking?">
         <OptionList>
           {TIME_OPTIONS.map((opt) => (
             <OptionRow

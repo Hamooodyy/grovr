@@ -26,10 +26,6 @@ const FOOD_LIKES = [
 export default function FoodPreferencesScreen() {
   const router = useRouter();
   const preview = usePreview();
-  const params = useLocalSearchParams<{
-    household: string;
-    frequency: string;
-  }>();
   const [likes, setLikes] = useState<string[]>(preview ? ["Chicken", "Vegetables", "Pasta", "Mediterranean"] : []);
   const [restrictions, setRestrictions] = useState<string[]>(preview ? ["Dairy-free"] : []);
   // "Other" restrictions (allergies, foods they never eat): saved as type "dislike", a hard rule
@@ -47,7 +43,7 @@ export default function FoodPreferencesScreen() {
 
   return (
     <OnboardingStep
-      step={2}
+      step={1}
       footer={
         <Button
           title="Continue"
@@ -57,7 +53,6 @@ export default function FoodPreferencesScreen() {
             router.push({
               pathname: "/(onboarding)/cooking-preferences",
               params: {
-                ...params,
                 likes: JSON.stringify(likes),
                 dislikes: JSON.stringify(dislikes),
                 restrictions: JSON.stringify(restrictions),

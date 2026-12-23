@@ -4,7 +4,6 @@ import SignIn from "../(auth)/sign-in";
 import SignUp from "../(auth)/sign-up";
 import ForgotPassword from "../(auth)/forgot-password";
 import Welcome from "../(onboarding)/welcome";
-import Household from "../(onboarding)/household";
 import FoodPreferences from "../(onboarding)/food-preferences";
 import CookingPreferences from "../(onboarding)/cooking-preferences";
 import Ready from "../(onboarding)/ready";
@@ -22,7 +21,6 @@ const screens: Record<string, ComponentType> = {
   "sign-up": SignUp,
   "forgot-password": ForgotPassword,
   welcome: Welcome,
-  household: Household,
   "food-preferences": FoodPreferences,
   "cooking-preferences": CookingPreferences,
   ready: Ready,

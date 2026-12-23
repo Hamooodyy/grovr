@@ -26,7 +26,7 @@ const SPOTS: ScanArea[] = ["fridge", "pantry", "spice"];
 
 const SPOT: Record<ScanArea, { step: number; title: string; name: string; label: string; tips: Array<{ Icon: LucideIcon; title: string; body: string }> }> = {
   fridge: {
-    step: 4,
+    step: 3,
     title: "Scan your fridge",
     name: "fridge",
     label: "Fridge",
@@ -36,7 +36,7 @@ const SPOT: Record<ScanArea, { step: number; title: string; name: string; label:
     ],
   },
   pantry: {
-    step: 5,
+    step: 4,
     title: "Scan your pantry",
     name: "pantry",
     label: "Pantry",
@@ -46,7 +46,7 @@ const SPOT: Record<ScanArea, { step: number; title: string; name: string; label:
     ],
   },
   spice: {
-    step: 6,
+    step: 5,
     title: "Scan your spice rack",
     name: "spice rack",
     label: "Spice rack",
@@ -373,7 +373,7 @@ export default function OnboardingScanScreen() {
     return (
       <View style={styles.screen}>
         <StepHeader
-          step={6}
+          step={5}
           onBack={() => {
             run.current++;
             setPhase({ kind: "capture", spot: "spice" });
@@ -402,7 +402,7 @@ export default function OnboardingScanScreen() {
     const photo = photos[phase.spot];
     return (
       <View style={styles.screen}>
-        <StepHeader step={6} onBack={() => setPhase({ kind: "capture", spot: "spice" })} />
+        <StepHeader step={5} onBack={() => setPhase({ kind: "capture", spot: "spice" })} />
         <View style={styles.errorBody}>
           {photo ? (
             <Image source={{ uri: photo.uri || undefined }} style={styles.errorPhoto} resizeMode="cover" accessibilityLabel={`Your ${spot.name} photo`} />
@@ -434,7 +434,7 @@ export default function OnboardingScanScreen() {
   return (
     <ScanReview
       title="Review your kitchen"
-      header={<StepHeader step={6} onBack={handleReviewBack} />}
+      header={<StepHeader step={5} onBack={handleReviewBack} />}
       groupByArea
       scanned={mergeResults(results)}
       pantry={[]}

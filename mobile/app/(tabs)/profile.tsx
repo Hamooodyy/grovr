@@ -53,13 +53,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const HOUSEHOLD_OPTIONS = [
-  { value: "just_me", label: "Just me" },
-  { value: "plus_one", label: "Me + one" },
-  { value: "family", label: "Family" },
-  { value: "roommates", label: "Roommates" },
-] as const;
-
 const FREQUENCY_OPTIONS = [
   { value: "daily", label: "Almost every day" },
   { value: "few_times", label: "A few times a week" },
@@ -112,7 +105,6 @@ export default function ProfileScreen() {
   const lastHouseholdId = useRef<number | null>(null);
 
   // Profile state
-  const [household, setHousehold] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<string | null>(null);
   const [times, setTimes] = useState<string[]>([]);
   const [servings, setServings] = useState<string | null>(null);
@@ -143,7 +135,6 @@ export default function ProfileScreen() {
       const token = await getTokenRef.current();
       if (!token) return;
       const data = await getOnboarding(token);
-      setHousehold(data.profile.householdType);
       setFrequency(data.profile.cookingFrequency);
       setTimes(data.profile.cookingTimes ?? []);
       setServings(data.profile.servingSize);
@@ -322,11 +313,6 @@ export default function ProfileScreen() {
   }
 
   // Handlers that update state + save
-  function selectHousehold(value: string) {
-    setHousehold(value);
-    save({ householdType: value });
-  }
-
   function selectFrequency(value: string) {
     setFrequency(value);
     save({ cookingFrequency: value });
@@ -495,10 +481,6 @@ export default function ProfileScreen() {
             onLeave={confirmLeave}
           />
         ) : null}
-
-        <Section title="Who's cooking?">
-          <Tiles options={HOUSEHOLD_OPTIONS} selected={household as (typeof HOUSEHOLD_OPTIONS)[number]["value"] | null} onSelect={selectHousehold} />
-        </Section>
 
         <Section title="How often do you cook?">
           <OptionList>

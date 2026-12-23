@@ -12,7 +12,7 @@ interface StepHeaderProps {
 }
 
 /** Onboarding header: back chevron, "Step 2 of 6", and a segment per step. */
-export function StepHeader({ step, total = 6, onBack }: StepHeaderProps) {
+export function StepHeader({ step, total = 5, onBack }: StepHeaderProps) {
   const router = useRouter();
   return (
     <View style={styles.wrapper}>
