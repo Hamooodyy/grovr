@@ -162,6 +162,33 @@ async function main() {
   check("the household kept its kitchen after the owner deleted their account", (await items(hM)) === shared);
   check("the longest-standing member became owner", (await n(sql`SELECT count(*) AS n FROM households WHERE id = ${hM} AND owner_profile_id = ${extra[0].p.id}`)) === 1);
 
+  // Invites can't outlive their sender's membership (security review, Dec 2026)
+  const ow = await makeUser("ow", "Owen Owner");
+  const mem = await makeUser("mem", "Mia Member");
+  await sendInvite(ow.p, mem.email, [ow.email]);
+  await acceptInvite(mem.p, (await householdView(mem.p, [mem.email])).invites[0].id, [mem.email], "theirs");
+  const hO = await ensureHousehold(ow.p.id);
+  await sendInvite(mem.p, "alt1@households-test.invalid", [mem.email]);
+  await sendInvite(mem.p, "alt2@households-test.invalid", [mem.email]);
+  const ownerSees = (await householdView(ow.p, [ow.email])).sentInvites;
+  check("the owner can cancel a member's invite (shown)", ownerSees.every((i) => i.canCancel));
+  await cancelInvite(ow.p, ownerSees.find((i) => i.email === "alt2@households-test.invalid")!.id);
+  check("...and it's cancelled", (await n(sql`SELECT count(*) AS n FROM household_invites WHERE email = 'alt2@households-test.invalid' AND status = 'cancelled'`)) === 1);
+  await expectError("a member can't cancel someone else's invite", "invite_not_found", async () => {
+    await sendInvite(ow.p, "alt3@households-test.invalid", [ow.email]);
+    const id = (await householdView(mem.p, [mem.email])).sentInvites.find((i) => i.email === "alt3@households-test.invalid")!.id;
+    await cancelInvite(mem.p, id);
+  });
+  await removeMember(ow.p, mem.p.id);
+  check("removing a member cancels the invites they sent", (await n(sql`SELECT count(*) AS n FROM household_invites WHERE household_id = ${hO} AND email = 'alt1@households-test.invalid' AND status = 'pending'`)) === 0);
+  // An invite whose sender has left (made by hand: the paths above all cancel) is hidden and refused
+  const alt = await makeUser("alt", "Alt Account");
+  await db.execute(sql`INSERT INTO household_invites (household_id, invited_by_profile_id, email, status, expires_at) VALUES (${hO}, ${mem.p.id}, ${alt.email}, 'pending', now() + interval '30 days')`);
+  check("an invite from someone no longer in the household isn't shown", (await householdView(alt.p, [alt.email])).invites.length === 0);
+  const orphan = ((await db.execute(sql`SELECT id FROM household_invites WHERE email = ${alt.email} AND status = 'pending'`)).rows[0] as { id: number }).id;
+  await expectError("...and can't be accepted", "invite_cancelled", () => acceptInvite(alt.p, orphan, [alt.email], "combine"));
+  check("the owner's household is still just the owner", (await n(sql`SELECT count(*) AS n FROM household_members WHERE household_id = ${hO}`)) === 1);
+
   await cleanup();
   console.log(failures === 0 ? "\nAll household checks passed." : `\n${failures} check(s) FAILED.`);
   process.exit(failures === 0 ? 0 : 1);

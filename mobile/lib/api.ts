@@ -88,8 +88,8 @@ export interface HouseholdView {
   role: "owner" | "member";
   ownerFirstName: string;
   members: HouseholdMember[];
-  /** Pending invites sent from this household; only the sender can cancel */
-  sentInvites: Array<{ id: number; email: string; sentByMe: boolean }>;
+  /** Pending invites sent from this household; the sender or the owner can cancel */
+  sentInvites: Array<{ id: number; email: string; sentByMe: boolean; canCancel?: boolean }>;
   /** Pending invites to me */
   invites: Array<{ id: number; fromName: string; fromFirstName: string; householdOwnerFirstName: string }>;
   /** Invites to me cancelled before I answered (shown once) */

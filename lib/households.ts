@@ -127,8 +127,8 @@ export interface HouseholdView {
   role: "owner" | "member";
   ownerFirstName: string;
   members: Array<{ profileId: number; name: string | null; email: string | null; role: "owner" | "member"; isMe: boolean }>;
-  /** Pending invites sent from this household; only the sender can cancel */
-  sentInvites: Array<{ id: number; email: string; sentByMe: boolean }>;
+  /** Pending invites sent from this household; the sender or the owner can cancel */
+  sentInvites: Array<{ id: number; email: string; sentByMe: boolean; canCancel: boolean }>;
   /** Pending invites to me, from other households */
   invites: Array<{ id: number; fromName: string; fromFirstName: string; householdOwnerFirstName: string }>;
   /** Invites to me that were cancelled before I answered (shown once) */
@@ -164,7 +164,10 @@ export async function householdView(profile: Profile, myEmails: string[]): Promi
       LEFT JOIN user_profiles p ON p.id = i.invited_by_profile_id
       WHERE i.email IN (${sql.join(myEmails.map((e) => sql`${e}`), sql`, `)})
         AND i.household_id <> ${householdId}
-        AND ((i.status = 'pending' AND i.expires_at > now()) OR (i.status = 'cancelled' AND i.cancel_seen_at IS NULL))
+        AND (
+          (i.status = 'pending' AND i.expires_at > now() AND EXISTS (
+            SELECT 1 FROM household_members m WHERE m.household_id = i.household_id AND m.profile_id = i.invited_by_profile_id))
+          OR (i.status = 'cancelled' AND i.cancel_seen_at IS NULL))
       ORDER BY i.created_at`);
     const rows = incoming.rows as Array<{ id: number; status: string; household_id: number; name: string | null; email: string | null }>;
     for (const r of rows) {
@@ -195,7 +198,12 @@ export async function householdView(profile: Profile, myEmails: string[]): Promi
     role: me?.role ?? "owner",
     ownerFirstName: await ownerFirstName(householdId),
     members: members.map((m) => ({ profileId: m.profileId, name: m.name, email: m.email, role: m.role, isMe: m.profileId === profile.id })),
-    sentInvites: sent.map((s) => ({ id: s.id, email: s.email, sentByMe: s.by === profile.id })),
+    sentInvites: sent.map((s) => ({
+      id: s.id,
+      email: s.email,
+      sentByMe: s.by === profile.id,
+      canCancel: s.by === profile.id || me?.role === "owner",
+    })),
     invites,
     cancelledInvites,
     notice,
@@ -233,9 +241,10 @@ export async function sendInvite(profile: Profile, rawEmail: string, myEmails: s
     DO UPDATE SET expires_at = EXCLUDED.expires_at, invited_by_profile_id = EXCLUDED.invited_by_profile_id`);
 }
 
-/** Cancel an invite you sent. */
+/** Cancel a pending invite from your household: one you sent, or any of them if you're the owner. */
 export async function cancelInvite(profile: Profile, inviteId: number): Promise<void> {
   const householdId = await ensureHousehold(profile.id);
+  const me = (await membersOf(householdId)).find((m) => m.profileId === profile.id);
   const done = await db
     .update(householdInvites)
     .set({ status: "cancelled", respondedAt: new Date() })
@@ -243,8 +252,8 @@ export async function cancelInvite(profile: Profile, inviteId: number): Promise<
       and(
         eq(householdInvites.id, inviteId),
         eq(householdInvites.householdId, householdId),
-        eq(householdInvites.invitedByProfileId, profile.id),
-        eq(householdInvites.status, "pending")
+        eq(householdInvites.status, "pending"),
+        ...(me?.role === "owner" ? [] : [eq(householdInvites.invitedByProfileId, profile.id)])
       )
     )
     .returning({ id: householdInvites.id });
@@ -259,6 +268,15 @@ async function inviteToMe(inviteId: number, myEmails: string[]) {
   if (invite.status !== "pending" || invite.expiresAt.getTime() <= Date.now()) {
     throw new HouseholdError("invite_not_found", 404, "That invite isn't available.");
   }
+  // An invite only stands while its sender is still in that household (a removed member's
+  // old invites must not let anyone back in)
+  const [stillThere] = invite.invitedByProfileId
+    ? await db
+        .select({ id: householdMembers.id })
+        .from(householdMembers)
+        .where(and(eq(householdMembers.householdId, invite.householdId), eq(householdMembers.profileId, invite.invitedByProfileId)))
+    : [];
+  if (!stillThere) throw new HouseholdError("invite_cancelled", 410, "This invite was cancelled.");
   return invite;
 }
 
@@ -378,6 +396,8 @@ async function moveOutWithCopy(memberId: number, from: number, heir: number, not
       ...["pantry_items", "shopping_list_items", "user_food_preferences", "saved_recipes", "recipe_feedback"].map((t) =>
         db.execute(sql.raw(`UPDATE ${t} SET user_id = ${Number(heir)} WHERE household_id = ${Number(from)} AND user_id = ${Number(memberId)}`))
       ),
+      // Invites they sent from the shared household stop with them
+      db.execute(sql`UPDATE household_invites SET status = 'cancelled', responded_at = now() WHERE household_id = ${from} AND invited_by_profile_id = ${memberId} AND status = 'pending'`),
       db.execute(sql`UPDATE household_members SET household_id = ${fresh.id}, role = 'owner', joined_at = now() WHERE profile_id = ${memberId}`),
       db.execute(sql`UPDATE user_profiles SET household_notice = ${notice} WHERE id = ${memberId}`),
     ] as unknown as Parameters<typeof db.batch>[0]);
@@ -455,5 +475,6 @@ export async function prepareAccountDeletion(profile: Profile): Promise<void> {
       )
     ),
     db.execute(sql`UPDATE shopping_list_items SET added_by_profile_id = NULL WHERE added_by_profile_id = ${profile.id}`),
+    db.execute(sql`UPDATE household_invites SET status = 'cancelled', responded_at = now() WHERE household_id = ${householdId} AND invited_by_profile_id = ${profile.id} AND status = 'pending'`),
   ] as unknown as Parameters<typeof db.batch>[0]);
 }

@@ -76,7 +76,7 @@ export function HouseholdSection({ view, onInvite, onCancelInvite, onMemberPress
                 title={inv.email}
                 detail="Invite sent"
                 trail={
-                  inv.sentByMe ? (
+                  (inv.canCancel ?? inv.sentByMe) ? (
                     <TextLink
                       title="Cancel"
                       tone="ink"
