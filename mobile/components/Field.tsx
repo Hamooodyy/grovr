@@ -5,14 +5,16 @@ import { radii, role, space, text } from "../lib/theme";
 interface FieldProps extends Omit<TextInputProps, "style"> {
   /** Sits above the box. A placeholder is only ever an example, never the label */
   label: string;
-  /** Clay sentence 8 below the box */
+  /** Clay sentence 8 below the box; the box border turns clay too */
   error?: string;
+  /** Muted sentence 8 below the box, replaced by the error when there is one */
+  helper?: string;
   /** Only read aloud, for a box whose meaning is clear from the heading above it */
   hideLabel?: boolean;
 }
 
 /** Labeled text input: 52 tall, paper fill, outline border, green when focused. */
-export function Field({ label, error, hideLabel, onFocus, onBlur, ...input }: FieldProps) {
+export function Field({ label, error, helper, hideLabel, onFocus, onBlur, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.wrap}>
@@ -20,6 +22,7 @@ export function Field({ label, error, hideLabel, onFocus, onBlur, ...input }: Fi
       <TextInput
         {...input}
         accessibilityLabel={label}
+        accessibilityHint={error ?? helper}
         placeholderTextColor={role.muted}
         onFocus={(e) => {
           setFocused(true);
@@ -29,15 +32,22 @@ export function Field({ label, error, hideLabel, onFocus, onBlur, ...input }: Fi
           setFocused(false);
           onBlur?.(e);
         }}
-        style={[styles.input, focused && styles.focused]}
+        style={[styles.input, focused && styles.focused, !!error && styles.errorBox]}
       />
-      {error ? <Text style={[text.small, styles.error]}>{error}</Text> : null}
+      {error ? (
+        <Text style={[text.small, styles.error]} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : helper ? (
+        <Text style={[text.small, { color: role.muted }]}>{helper}</Text>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: space[2] },
+  errorBox: { borderColor: role.clay },
   label: { color: role.ink },
   input: {
     ...text.body,

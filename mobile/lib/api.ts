@@ -73,6 +73,75 @@ export interface OnboardingData {
   preferences: Array<{ preference: string; type: string }>;
 }
 
+// ── Household ──
+
+export interface HouseholdMember {
+  profileId: number;
+  name: string | null;
+  email: string | null;
+  role: "owner" | "member";
+  isMe: boolean;
+}
+
+export interface HouseholdView {
+  householdId: number;
+  role: "owner" | "member";
+  ownerFirstName: string;
+  members: HouseholdMember[];
+  /** Pending invites sent from this household; only the sender can cancel */
+  sentInvites: Array<{ id: number; email: string; sentByMe: boolean }>;
+  /** Pending invites to me */
+  invites: Array<{ id: number; fromFirstName: string; householdOwnerFirstName: string }>;
+  /** Invites to me cancelled before I answered (shown once) */
+  cancelledInvites: Array<{ id: number; fromFirstName: string }>;
+  /** One-time message, e.g. after being removed */
+  notice: string | null;
+}
+
+export const HOUSEHOLD_MAX_MEMBERS = 6;
+
+export async function getHousehold(token: string): Promise<HouseholdView> {
+  return apiFetch("/api/household", token);
+}
+
+/** Errors carry code: invalid_email | own_email | already_member | household_full | too_many_invites */
+export async function sendHouseholdInvite(token: string, email: string): Promise<{ success: boolean; email: string }> {
+  return apiFetch("/api/household/invites", token, { method: "POST", body: JSON.stringify({ email }) });
+}
+
+export async function cancelHouseholdInvite(token: string, id: number): Promise<{ success: boolean }> {
+  return apiFetch("/api/household/invites", token, { method: "DELETE", body: JSON.stringify({ id }) });
+}
+
+export async function previewHouseholdInvite(
+  token: string,
+  id: number
+): Promise<{ myItems: number; theirItems: number; ownerFirstName: string; blockedBy: string | null }> {
+  return apiFetch("/api/household/invites/preview", token, { method: "POST", body: JSON.stringify({ id }) });
+}
+
+/** Errors carry code: in_shared_household | household_full | invite_cancelled | invite_not_found */
+export async function acceptHouseholdInvite(token: string, id: number, kitchen: "combine" | "theirs"): Promise<{ success: boolean }> {
+  return apiFetch("/api/household/invites/accept", token, { method: "POST", body: JSON.stringify({ id, kitchen }) });
+}
+
+export async function declineHouseholdInvite(token: string, id: number): Promise<{ success: boolean }> {
+  return apiFetch("/api/household/invites/decline", token, { method: "POST", body: JSON.stringify({ id }) });
+}
+
+/** Errors carry code: owner_must_transfer | alone */
+export async function leaveHousehold(token: string): Promise<{ success: boolean }> {
+  return apiFetch("/api/household/leave", token, { method: "POST" });
+}
+
+export async function removeHouseholdMember(token: string, profileId: number): Promise<{ success: boolean }> {
+  return apiFetch("/api/household/members/remove", token, { method: "POST", body: JSON.stringify({ profileId }) });
+}
+
+export async function makeHouseholdOwner(token: string, profileId: number): Promise<{ success: boolean }> {
+  return apiFetch("/api/household/members/owner", token, { method: "POST", body: JSON.stringify({ profileId }) });
+}
+
 // ── Push notifications ──
 
 export async function registerPushToken(token: string, pushToken: string, platform: "ios" | "android"): Promise<{ success: boolean }> {

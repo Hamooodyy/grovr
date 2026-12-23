@@ -12,6 +12,14 @@ import {
   removeNotAFan,
   NOT_A_FAN,
   deleteAccount,
+  getHousehold,
+  sendHouseholdInvite,
+  cancelHouseholdInvite,
+  leaveHousehold,
+  removeHouseholdMember,
+  makeHouseholdOwner,
+  type HouseholdMember,
+  type HouseholdView,
   type OnboardingData,
 } from "../../lib/api";
 import { layout, role, space, text } from "../../lib/theme";
@@ -26,6 +34,10 @@ import { Tiles } from "../../components/Tiles";
 import { Toast } from "../../components/Toast";
 import { useCookingBarSpace } from "../../components/ContinueCookingBar";
 import { usePreview } from "../../lib/dev-preview";
+import { HouseholdSection } from "../../components/household/HouseholdSection";
+import { HouseholdInviteSheet } from "../../components/household/HouseholdInviteSheet";
+import { MemberSheet } from "../../components/household/MemberSheet";
+import { memberFirstName } from "../../components/household/names";
 import { unregisterPush } from "../../lib/notifications";
 
 /** A heading with its controls 12 below. */
@@ -91,6 +103,11 @@ export default function ProfileScreen() {
 
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
+  // Household: loaded on every visit (members and invites change from other phones)
+  const [householdView, setHouseholdView] = useState<HouseholdView | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [memberActions, setMemberActions] = useState<HouseholdMember | null>(null);
+  const lastHouseholdId = useRef<number | null>(null);
 
   // Profile state
   const [household, setHousehold] = useState<string | null>(null);
@@ -152,11 +169,123 @@ export default function ProfileScreen() {
     }
   }, []);
 
+  const loadHousehold = useCallback(async () => {
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      const view = await getHousehold(token);
+      setHouseholdView(view);
+      // Joined or left a household elsewhere: its preferences are different, so reload them
+      if (lastHouseholdId.current !== null && lastHouseholdId.current !== view.householdId) {
+        hasLoaded.current = false;
+        fetchProfile();
+      }
+      lastHouseholdId.current = view.householdId;
+    } catch {
+      /* the rest of Profile still works; the section just doesn't show */
+    }
+  }, [fetchProfile]);
+
   useFocusEffect(
     useCallback(() => {
-      if (sessionId) fetchProfile();
-    }, [fetchProfile, sessionId])
+      if (sessionId) {
+        fetchProfile();
+        loadHousehold();
+      }
+    }, [fetchProfile, loadHousehold, sessionId])
   );
+
+  // ── Household actions ──
+
+  async function withToken<T>(fn: (token: string) => Promise<T>): Promise<T | undefined> {
+    const token = await getTokenRef.current();
+    if (!token) return undefined;
+    return fn(token);
+  }
+
+  async function sendInvite(email: string) {
+    const res = await withToken((t) => sendHouseholdInvite(t, email));
+    setInviting(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setToast(`Invite sent to ${res?.email ?? email}`);
+    loadHousehold();
+  }
+
+  async function cancelInvite(id: number) {
+    try {
+      await withToken((t) => cancelHouseholdInvite(t, id));
+    } catch {
+      setToast("Couldn't cancel. Please try again.");
+    }
+    loadHousehold();
+  }
+
+  function confirmLeave() {
+    if (!householdView) return;
+    const others = householdView.members.filter((m) => !m.isMe);
+    if (householdView.role === "owner" && others.length > 0) {
+      Alert.alert("Make someone else the owner first", "Tap a member and choose Make owner, then you can leave.");
+      return;
+    }
+    Alert.alert(`Leave ${householdView.ownerFirstName}'s household?`, "You'll keep a copy of the kitchen, list and recipes.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Leave",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await withToken(leaveHousehold);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            setToast("You left the household. Your kitchen and list are your own.");
+          } catch {
+            setToast("Couldn't leave. Please try again.");
+          }
+          loadHousehold();
+        },
+      },
+    ]);
+  }
+
+  function confirmMakeOwner(m: HouseholdMember) {
+    setMemberActions(null);
+    const name = memberFirstName(m);
+    Alert.alert(`Make ${name} the owner?`, `${name} will be able to remove people. You'll stay in the household.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Make owner",
+        onPress: async () => {
+          try {
+            await withToken((t) => makeHouseholdOwner(t, m.profileId));
+            setToast(`${name} is now the owner.`);
+          } catch {
+            setToast("Couldn't change the owner. Please try again.");
+          }
+          loadHousehold();
+        },
+      },
+    ]);
+  }
+
+  function confirmRemove(m: HouseholdMember) {
+    setMemberActions(null);
+    const name = memberFirstName(m);
+    Alert.alert(`Remove ${name} from the household?`, `${name} keeps a copy of the kitchen, list and recipes.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await withToken((t) => removeHouseholdMember(t, m.profileId));
+            setToast(`${name} was removed.`);
+          } catch {
+            setToast("Couldn't remove them. Please try again.");
+          }
+          loadHousehold();
+        },
+      },
+    ]);
+  }
 
   async function save(updates: Record<string, unknown>) {
     try {
@@ -343,6 +472,16 @@ export default function ProfileScreen() {
           Profile
         </Text>
 
+        {householdView ? (
+          <HouseholdSection
+            view={householdView}
+            onInvite={() => setInviting(true)}
+            onCancelInvite={(id) => cancelInvite(id)}
+            onMemberPress={setMemberActions}
+            onLeave={confirmLeave}
+          />
+        ) : null}
+
         <Section title="Who's cooking?">
           <Tiles options={HOUSEHOLD_OPTIONS} selected={household as (typeof HOUSEHOLD_OPTIONS)[number]["value"] | null} onSelect={selectHousehold} />
         </Section>
@@ -427,6 +566,13 @@ export default function ProfileScreen() {
         </Section>
       </ScrollView>
 
+      <HouseholdInviteSheet visible={inviting} onClose={() => setInviting(false)} onSend={sendInvite} />
+      <MemberSheet
+        member={memberActions}
+        onClose={() => setMemberActions(null)}
+        onMakeOwner={confirmMakeOwner}
+        onRemove={confirmRemove}
+      />
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </View>
   );

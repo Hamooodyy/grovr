@@ -17,6 +17,8 @@ interface ButtonProps {
   disabled?: boolean;
   icon?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Read after the title by screen readers, e.g. why a button is disabled */
+  accessibilityHint?: string;
 }
 
 /** edge: the darker lip along the bottom that the button presses down into */
@@ -29,7 +31,7 @@ const look: Record<Variant, { bg: string; pressed: string; fg: string; border: s
   dark: { bg: "transparent", pressed: role.green, fg: role.page, border: "rgba(245, 234, 216, 0.55)", edge: null },
 };
 
-export function Button({ title, onPress, variant = "primary", compact, small, disabled = false, icon, style }: ButtonProps) {
+export function Button({ title, onPress, variant = "primary", compact, small, disabled = false, icon, style, accessibilityHint }: ButtonProps) {
   const v = look[variant];
   return (
     <Pressable
@@ -41,6 +43,7 @@ export function Button({ title, onPress, variant = "primary", compact, small, di
       hitSlop={small ? 4 : undefined}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
+      accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.base,
         {
