@@ -17,6 +17,7 @@ const OnboardingBody = z.object({
   cookingTimes: z.array(z.string().max(30)).max(10).optional(),
   servingSize: choice.optional(),
   onboardingDone: z.boolean().optional(),
+  notificationsEnabled: z.boolean().optional(),
   // Preferences go into every recipe prompt, so each is capped
   preferences: z
     .array(z.object({ preference: z.string().trim().min(1).max(200), type: z.string().max(20) }))
@@ -48,6 +49,7 @@ export async function GET() {
       cookingTimes: profile.cookingTimes,
       servingSize: profile.servingSize,
       onboardingDone: profile.onboardingDone,
+      notificationsEnabled: profile.notificationsEnabled,
     },
     preferences: preferences.map((p) => ({
       preference: p.preference,
@@ -78,6 +80,7 @@ export async function PUT(request: Request) {
   if (body.cookingTimes !== undefined) updates.cookingTimes = body.cookingTimes;
   if (body.servingSize !== undefined) updates.servingSize = body.servingSize;
   if (body.onboardingDone !== undefined) updates.onboardingDone = body.onboardingDone;
+  if (body.notificationsEnabled !== undefined) updates.notificationsEnabled = body.notificationsEnabled;
 
   await db
     .update(userProfiles)

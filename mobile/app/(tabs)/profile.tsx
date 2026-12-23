@@ -26,6 +26,7 @@ import { Tiles } from "../../components/Tiles";
 import { Toast } from "../../components/Toast";
 import { useCookingBarSpace } from "../../components/ContinueCookingBar";
 import { usePreview } from "../../lib/dev-preview";
+import { askAndRegister, pushPermission, unregisterPush } from "../../lib/notifications";
 
 /** A heading with its controls 12 below. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -38,6 +39,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </View>
   );
 }
+
+const DAILY_IDEA_OPTIONS = [
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
+] as const;
 
 const HOUSEHOLD_OPTIONS = [
   { value: "just_me", label: "Just me" },
@@ -100,6 +106,8 @@ export default function ProfileScreen() {
   const [dislikes, setDislikes] = useState<string[]>([]);
   const [restrictions, setRestrictions] = useState<string[]>([]);
   const [notAFan, setNotAFan] = useState<string[]>([]);
+  // The daily notification: our setting, plus whether iOS allows notifications for Grovr
+  const [dailyIdea, setDailyIdea] = useState<"on" | "off" | null>(null);
   const [notAFanText, setNotAFanText] = useState("");
 
   const hasLoaded = useRef(false);
@@ -127,6 +135,9 @@ export default function ProfileScreen() {
       setFrequency(data.profile.cookingFrequency);
       setTimes(data.profile.cookingTimes ?? []);
       setServings(data.profile.servingSize);
+      // On only if both our setting and iOS allow it
+      const allowed = (await pushPermission()) === "granted";
+      setDailyIdea(allowed && data.profile.notificationsEnabled !== false ? "on" : "off");
       setLikes(
         data.preferences
           .filter((p) => p.type === "like")
@@ -288,9 +299,36 @@ export default function ProfileScreen() {
       { text: "Cancel", style: "cancel" },
       {
         text: "Sign out",
-        onPress: () => signOut(),
+        // This phone stops getting the account's notifications first
+        onPress: async () => {
+          await unregisterPush(() => getTokenRef.current());
+          signOut();
+        },
       },
     ]);
+  }
+
+  async function selectDailyIdea(value: "on" | "off") {
+    if (value === "off") {
+      setDailyIdea("off");
+      save({ notificationsEnabled: false });
+      return;
+    }
+    const permission = await askAndRegister(() => getTokenRef.current());
+    if (permission !== "granted") {
+      // iOS only asks once; after that it's the Settings app
+      Alert.alert(
+        "Notifications are off for Grovr",
+        "Turn them on in Settings to get one lunch or dinner idea a day.",
+        [
+          { text: "Not now", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+    setDailyIdea("on");
+    save({ notificationsEnabled: true });
   }
 
   function handleDeleteAccount() {
@@ -409,6 +447,13 @@ export default function ProfileScreen() {
             onAddOther={addDislike}
             onRemoveOther={removeDislike}
           />
+        </Section>
+
+        <Section title="Daily idea">
+          <Text style={[text.small, { color: role.muted }]}>
+            One lunch or dinner idea a day from what's in your kitchen, around 11:30 AM Eastern.
+          </Text>
+          <Tiles options={DAILY_IDEA_OPTIONS} selected={dailyIdea} onSelect={selectDailyIdea} />
         </Section>
 
         <Section title="Account">

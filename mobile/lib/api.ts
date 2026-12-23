@@ -67,8 +67,20 @@ export interface OnboardingData {
     cookingTimes: string[] | null;
     servingSize: string | null;
     onboardingDone: boolean;
+    /** The daily notification setting (older servers don't send it) */
+    notificationsEnabled?: boolean;
   };
   preferences: Array<{ preference: string; type: string }>;
+}
+
+// ── Push notifications ──
+
+export async function registerPushToken(token: string, pushToken: string, platform: "ios" | "android"): Promise<{ success: boolean }> {
+  return apiFetch("/api/notifications/token", token, { method: "POST", body: JSON.stringify({ token: pushToken, platform }) });
+}
+
+export async function removePushToken(token: string, pushToken: string): Promise<{ success: boolean }> {
+  return apiFetch("/api/notifications/token", token, { method: "DELETE", body: JSON.stringify({ token: pushToken }) });
 }
 
 /** "Not a fan of": soft dislikes, stored as preferences with this type */

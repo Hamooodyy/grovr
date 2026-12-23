@@ -1,5 +1,7 @@
 import {
+  date,
   pgTable,
+  uniqueIndex,
   serial,
   text,
   boolean,
@@ -22,6 +24,8 @@ export const userProfiles = pgTable(
     cookingTimes: text("cooking_times").array(),
     servingSize: text("serving_size"),
     onboardingDone: boolean("onboarding_done").notNull().default(false),
+    // The daily push notification; only sent once the phone has also allowed notifications (push_tokens)
+    notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -143,3 +147,37 @@ export const waitlistSignups = pgTable("waitlist_signups", {
     .notNull()
     .defaultNow(),
 });
+
+// ── Push notifications ──
+
+/** One row per phone that allowed notifications; removed on sign-out or when Expo says it's gone */
+export const pushTokens = pgTable(
+  "push_tokens",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(), // ExponentPushToken[...]
+    platform: text("platform"), // 'ios' | 'android'
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_push_tokens_user").on(table.userId)]
+);
+
+/** What the daily job sent; the unique (user, day) stops a second notification the same day */
+export const notificationLog = pgTable(
+  "notification_log",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: "cascade" }),
+    sentOn: date("sent_on").notNull(), // the day in US Eastern time
+    kind: text("kind").notNull(), // 'daily'
+    message: text("message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("uq_notification_log_user_day").on(table.userId, table.sentOn, table.kind)]
+);

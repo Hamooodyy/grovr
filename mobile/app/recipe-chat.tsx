@@ -1,6 +1,6 @@
 import { useAuth, useUser } from "@clerk/expo";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
@@ -130,7 +130,9 @@ export default function RecipeChatScreen() {
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   // The message box: typing takes over from the tiles
-  const [typed, setTyped] = useState<string | null>(null);
+  // Opened from the daily notification: its question is typed in, ready to send (never sent for them)
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  const [typed, setTyped] = useState<string | null>(typeof ask === "string" && ask.trim() ? ask.slice(0, 200) : null);
   const [picked, setPicked] = useState<string[]>([]);
   const [status, setStatus] = useState<Status>("idle");
 
