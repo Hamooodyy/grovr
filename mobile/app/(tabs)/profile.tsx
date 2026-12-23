@@ -12,6 +12,14 @@ import {
   removeNotAFan,
   NOT_A_FAN,
   deleteAccount,
+  getHousehold,
+  sendHouseholdInvite,
+  cancelHouseholdInvite,
+  leaveHousehold,
+  removeHouseholdMember,
+  makeHouseholdOwner,
+  type HouseholdMember,
+  type HouseholdView,
   type OnboardingData,
 } from "../../lib/api";
 import { layout, role, space, text } from "../../lib/theme";
@@ -26,7 +34,12 @@ import { Tiles } from "../../components/Tiles";
 import { Toast } from "../../components/Toast";
 import { useCookingBarSpace } from "../../components/ContinueCookingBar";
 import { usePreview } from "../../lib/dev-preview";
-import { askAndRegister, pushPermission, unregisterPush } from "../../lib/notifications";
+import { HouseholdSection } from "../../components/household/HouseholdSection";
+import { HouseholdInviteSheet } from "../../components/household/HouseholdInviteSheet";
+import { MemberSheet } from "../../components/household/MemberSheet";
+import { memberFirstName } from "../../components/household/names";
+import { ConfirmSheet, type ConfirmRequest } from "../../components/ConfirmSheet";
+import { unregisterPush } from "../../lib/notifications";
 
 /** A heading with its controls 12 below. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -39,11 +52,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </View>
   );
 }
-
-const DAILY_IDEA_OPTIONS = [
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
-] as const;
 
 const HOUSEHOLD_OPTIONS = [
   { value: "just_me", label: "Just me" },
@@ -96,6 +104,12 @@ export default function ProfileScreen() {
 
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
+  // Household: loaded on every visit (members and invites change from other phones)
+  const [householdView, setHouseholdView] = useState<HouseholdView | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [memberActions, setMemberActions] = useState<HouseholdMember | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const lastHouseholdId = useRef<number | null>(null);
 
   // Profile state
   const [household, setHousehold] = useState<string | null>(null);
@@ -106,8 +120,6 @@ export default function ProfileScreen() {
   const [dislikes, setDislikes] = useState<string[]>([]);
   const [restrictions, setRestrictions] = useState<string[]>([]);
   const [notAFan, setNotAFan] = useState<string[]>([]);
-  // The daily notification: our setting, plus whether iOS allows notifications for Grovr
-  const [dailyIdea, setDailyIdea] = useState<"on" | "off" | null>(null);
   const [notAFanText, setNotAFanText] = useState("");
 
   const hasLoaded = useRef(false);
@@ -135,9 +147,6 @@ export default function ProfileScreen() {
       setFrequency(data.profile.cookingFrequency);
       setTimes(data.profile.cookingTimes ?? []);
       setServings(data.profile.servingSize);
-      // On only if both our setting and iOS allow it
-      const allowed = (await pushPermission()) === "granted";
-      setDailyIdea(allowed && data.profile.notificationsEnabled !== false ? "on" : "off");
       setLikes(
         data.preferences
           .filter((p) => p.type === "like")
@@ -162,11 +171,135 @@ export default function ProfileScreen() {
     }
   }, []);
 
+  const loadHousehold = useCallback(async () => {
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      const view = await getHousehold(token);
+      setHouseholdView(view);
+      // Joined or left a household elsewhere: its preferences are different, so reload them
+      if (lastHouseholdId.current !== null && lastHouseholdId.current !== view.householdId) {
+        hasLoaded.current = false;
+        fetchProfile();
+      }
+      lastHouseholdId.current = view.householdId;
+    } catch {
+      /* the rest of Profile still works; the section just doesn't show */
+    }
+  }, [fetchProfile]);
+
   useFocusEffect(
     useCallback(() => {
-      if (sessionId) fetchProfile();
-    }, [fetchProfile, sessionId])
+      if (sessionId) {
+        fetchProfile();
+        loadHousehold();
+      }
+    }, [fetchProfile, loadHousehold, sessionId])
   );
+
+  // ── Household actions ──
+
+  async function withToken<T>(fn: (token: string) => Promise<T>): Promise<T | undefined> {
+    const token = await getTokenRef.current();
+    if (!token) return undefined;
+    return fn(token);
+  }
+
+  async function sendInvite(email: string) {
+    const res = await withToken((t) => sendHouseholdInvite(t, email));
+    setInviting(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setToast(`Invite sent to ${res?.email ?? email}`);
+    loadHousehold();
+  }
+
+  async function cancelInvite(id: number) {
+    try {
+      await withToken((t) => cancelHouseholdInvite(t, id));
+    } catch {
+      setToast("Couldn't cancel. Please try again.");
+    }
+    loadHousehold();
+  }
+
+  // Household confirmations use Grovr's own sheet, not the phone's alert. After the member sheet,
+  // wait for it to slide away: iOS can't show a second sheet while one is closing.
+  function askAfterSheet(request: ConfirmRequest) {
+    setMemberActions(null);
+    setTimeout(() => setConfirm(request), 320);
+  }
+
+  function confirmLeave() {
+    if (!householdView) return;
+    const others = householdView.members.filter((m) => !m.isMe);
+    if (householdView.role === "owner" && others.length > 0) {
+      setConfirm({
+        title: "Make someone else the owner first",
+        message: "Tap a member and choose Make owner. Then you can leave the household.",
+        confirmLabel: "",
+        noticeOnly: true,
+        cancelLabel: "OK",
+      });
+      return;
+    }
+    setConfirm({
+      title: `Leave ${householdView.ownerFirstName}'s household?`,
+      message: "You'll keep a copy of the kitchen, list and recipes.",
+      confirmLabel: "Leave household",
+      busyLabel: "Leaving...",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          await withToken(leaveHousehold);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setToast("You left the household. Your kitchen and list are your own.");
+        } catch {
+          setToast("Couldn't leave. Please try again.");
+        }
+        await loadHousehold();
+      },
+    });
+  }
+
+  function confirmMakeOwner(m: HouseholdMember) {
+    const name = memberFirstName(m);
+    askAfterSheet({
+      title: `Make ${name} the owner?`,
+      message: `${name} will be able to remove people. You'll stay in the household.`,
+      confirmLabel: `Make ${name} owner`,
+      busyLabel: "Saving...",
+      onConfirm: async () => {
+        try {
+          await withToken((t) => makeHouseholdOwner(t, m.profileId));
+          setToast(`${name} is now the owner.`);
+        } catch {
+          setToast("Couldn't change the owner. Please try again.");
+        }
+        await loadHousehold();
+      },
+    });
+  }
+
+  function confirmRemove(m: HouseholdMember) {
+    const name = memberFirstName(m);
+    askAfterSheet({
+      title: `Remove ${name} from the household?`,
+      message: `${name} keeps a copy of the kitchen, list and recipes.`,
+      confirmLabel: `Remove ${name}`,
+      busyLabel: "Removing...",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          await withToken((t) => removeHouseholdMember(t, m.profileId));
+          setToast(`${name} was removed.`);
+        } catch {
+          setToast("Couldn't remove them. Please try again.");
+        }
+        await loadHousehold();
+      },
+    });
+  }
+
 
   async function save(updates: Record<string, unknown>) {
     try {
@@ -308,29 +441,6 @@ export default function ProfileScreen() {
     ]);
   }
 
-  async function selectDailyIdea(value: "on" | "off") {
-    if (value === "off") {
-      setDailyIdea("off");
-      save({ notificationsEnabled: false });
-      return;
-    }
-    const permission = await askAndRegister(() => getTokenRef.current());
-    if (permission !== "granted") {
-      // iOS only asks once; after that it's the Settings app
-      Alert.alert(
-        "Notifications are off for Grovr",
-        "Turn them on in Settings to get one lunch or dinner idea a day.",
-        [
-          { text: "Not now", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]
-      );
-      return;
-    }
-    setDailyIdea("on");
-    save({ notificationsEnabled: true });
-  }
-
   function handleDeleteAccount() {
     Alert.alert(
       "Delete account",
@@ -375,6 +485,16 @@ export default function ProfileScreen() {
         <Text style={[text.title, { color: role.ink }]} accessibilityRole="header">
           Profile
         </Text>
+
+        {householdView ? (
+          <HouseholdSection
+            view={householdView}
+            onInvite={() => setInviting(true)}
+            onCancelInvite={(id) => cancelInvite(id)}
+            onMemberPress={setMemberActions}
+            onLeave={confirmLeave}
+          />
+        ) : null}
 
         <Section title="Who's cooking?">
           <Tiles options={HOUSEHOLD_OPTIONS} selected={household as (typeof HOUSEHOLD_OPTIONS)[number]["value"] | null} onSelect={selectHousehold} />
@@ -449,13 +569,6 @@ export default function ProfileScreen() {
           />
         </Section>
 
-        <Section title="Daily idea">
-          <Text style={[text.small, { color: role.muted }]}>
-            One lunch or dinner idea a day from what's in your kitchen, around 11:30 AM Eastern.
-          </Text>
-          <Tiles options={DAILY_IDEA_OPTIONS} selected={dailyIdea} onSelect={selectDailyIdea} />
-        </Section>
-
         <Section title="Account">
           <View>
             <OptionList>
@@ -467,6 +580,14 @@ export default function ProfileScreen() {
         </Section>
       </ScrollView>
 
+      <HouseholdInviteSheet visible={inviting} onClose={() => setInviting(false)} onSend={sendInvite} />
+      <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />
+      <MemberSheet
+        member={memberActions}
+        onClose={() => setMemberActions(null)}
+        onMakeOwner={confirmMakeOwner}
+        onRemove={confirmRemove}
+      />
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </View>
   );

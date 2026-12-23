@@ -13,6 +13,7 @@ import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { userProfiles } from "@/lib/db/schema";
+import { ensureHousehold } from "@/lib/households";
 
 export type Profile = typeof userProfiles.$inferSelect;
 
@@ -55,5 +56,8 @@ export async function getOrCreateProfile(clerkUserId: string): Promise<Profile> 
     .values({ clerkUserId })
     .onConflictDoNothing()
     .returning();
-  return inserted[0] ?? (await getProfile(clerkUserId))!;
+  const profile = inserted[0] ?? (await getProfile(clerkUserId))!;
+  // A new account starts in a household of one
+  await ensureHousehold(profile.id);
+  return profile;
 }

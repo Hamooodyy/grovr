@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
 import { savedRecipes } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -25,19 +25,15 @@ const IdBody = z.object({ id });
  * Returns all saved recipes for the user.
  */
 export async function GET() {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ recipes: [] });
-  }
 
   const recipes = await db
     .select()
     .from(savedRecipes)
-    .where(eq(savedRecipes.userId, profile.id));
+    .where(eq(savedRecipes.householdId, householdId));
 
   return NextResponse.json({
     recipes: recipes.map((r) => ({
@@ -60,21 +56,20 @@ export async function GET() {
  * Saves a recipe. Body: recipe fields, plus optional cooked: true to save it straight into "Cooked".
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { profile, householdId } = ctx;
 
   const parsed = await readBody(request, SaveBody);
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   const inserted = await db
     .insert(savedRecipes)
     .values({
       userId: profile.id,
+      householdId,
       title: body.title,
       description: body.description ?? null,
       cookTime: body.cookTime ?? null,
@@ -94,22 +89,20 @@ export async function POST(request: Request) {
  * Marks a saved recipe as cooked. Body: { id: number }
  */
 export async function PATCH(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
   const parsed = await readBody(request, IdBody);
   if ("response" in parsed) return parsed.response;
   const recipeId = parsed.data.id;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   await db
     .update(savedRecipes)
     .set({ cookedAt: new Date() })
     .where(
-      and(eq(savedRecipes.id, recipeId), eq(savedRecipes.userId, profile.id))
+      and(eq(savedRecipes.id, recipeId), eq(savedRecipes.householdId, householdId))
     );
 
   return NextResponse.json({ success: true });
@@ -120,21 +113,19 @@ export async function PATCH(request: Request) {
  * Removes a saved recipe by ID.
  */
 export async function DELETE(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
   const parsed = await readBody(request, IdBody);
   if ("response" in parsed) return parsed.response;
   const recipeId = parsed.data.id;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   await db
     .delete(savedRecipes)
     .where(
-      and(eq(savedRecipes.id, recipeId), eq(savedRecipes.userId, profile.id))
+      and(eq(savedRecipes.id, recipeId), eq(savedRecipes.householdId, householdId))
     );
 
   return NextResponse.json({ success: true });

@@ -2,6 +2,8 @@
  * Shared "add to pantry" logic used by POST /api/pantry (one item)
  * and POST /api/pantry/bulk (confirmed photo-scan results).
  *
+ * Items belong to the household: a match is looked up in the household's kitchen.
+ *
  * Rules:
  * - Same name AND same unit as an existing item → merge quantities
  * - Same name, different unit → insert a new row, flagged as a duplicate
@@ -90,8 +92,14 @@ export interface UpsertResult {
   existingUnit: string | null;
 }
 
+/** Who is adding: the person (user_id) and the household the item belongs to */
+export interface ItemOwner {
+  profileId: number;
+  householdId: number;
+}
+
 export async function upsertPantryItem(
-  profileId: number,
+  owner: ItemOwner,
   input: PantryItemInput
 ): Promise<UpsertResult> {
   const canonicalName = input.name.toLowerCase().replace(/\s+/g, " ");
@@ -103,7 +111,7 @@ export async function upsertPantryItem(
     .from(pantryItems)
     .where(
       and(
-        eq(pantryItems.userId, profileId),
+        eq(pantryItems.householdId, owner.householdId),
         eq(pantryItems.canonicalName, canonicalName)
       )
     );
@@ -134,7 +142,8 @@ export async function upsertPantryItem(
   const inserted = await db
     .insert(pantryItems)
     .values({
-      userId: profileId,
+      userId: owner.profileId,
+      householdId: owner.householdId,
       name: input.name,
       canonicalName,
       category,

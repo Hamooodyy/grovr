@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
 import { shoppingListItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -20,19 +20,15 @@ const ListItem = z.object({
  * Returns all shopping list items for the user.
  */
 export async function GET() {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) {
-    return NextResponse.json({ items: [] });
-  }
 
   const items = await db
     .select()
     .from(shoppingListItems)
-    .where(eq(shoppingListItems.userId, profile.id));
+    .where(eq(shoppingListItems.householdId, householdId));
 
   return NextResponse.json({ items });
 }
@@ -45,12 +41,10 @@ export async function GET() {
  * Non-food items are skipped (listed in "skipped"); if every item is non-food: 422 { code: "not_food" }
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { profile, householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   // { items: [...] }, or a single item as the whole body (older app versions)
   const parsed = await readBody(request, z.union([z.object({ items: z.array(ListItem).min(1).max(60) }), ListItem]));
@@ -66,6 +60,8 @@ export async function POST(request: Request) {
     .values(
       food.map((item) => ({
         userId: profile.id,
+        householdId,
+        addedByProfileId: profile.id,
         name: item.name,
         quantity: item.quantity ?? null,
         unit: item.unit ?? null,
@@ -83,12 +79,10 @@ export async function POST(request: Request) {
  * Body: { id: number, checked: boolean }
  */
 export async function PATCH(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   const parsed = await readBody(request, z.object({ id, checked: z.boolean() }));
   if ("response" in parsed) return parsed.response;
@@ -98,7 +92,7 @@ export async function PATCH(request: Request) {
     .update(shoppingListItems)
     .set({ checked: body.checked })
     .where(
-      and(eq(shoppingListItems.id, body.id), eq(shoppingListItems.userId, profile.id))
+      and(eq(shoppingListItems.id, body.id), eq(shoppingListItems.householdId, householdId))
     );
 
   return NextResponse.json({ success: true });
@@ -110,12 +104,10 @@ export async function PATCH(request: Request) {
  * Body: { id: number } or { clearChecked: true }
  */
 export async function DELETE(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   const parsed = await readBody(request, z.object({ id: id.optional(), clearChecked: z.boolean().optional() }));
   if ("response" in parsed) return parsed.response;
@@ -126,7 +118,7 @@ export async function DELETE(request: Request) {
       .delete(shoppingListItems)
       .where(
         and(
-          eq(shoppingListItems.userId, profile.id),
+          eq(shoppingListItems.householdId, householdId),
           eq(shoppingListItems.checked, true)
         )
       );
@@ -134,7 +126,7 @@ export async function DELETE(request: Request) {
     await db
       .delete(shoppingListItems)
       .where(
-        and(eq(shoppingListItems.id, body.id), eq(shoppingListItems.userId, profile.id))
+        and(eq(shoppingListItems.id, body.id), eq(shoppingListItems.householdId, householdId))
       );
   } else {
     return NextResponse.json({ error: "id or clearChecked required" }, { status: 400 });

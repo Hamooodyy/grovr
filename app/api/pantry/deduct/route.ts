@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
 import { pantryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -72,12 +72,10 @@ function findMatch(ingredientName: string, items: PantryRow[]): PantryRow | unde
  * Body: { ingredients: Array<{ name, quantity, unit }> }
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const { userId } = user;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
-  const profile = await getProfile(userId);
-  if (!profile) return profileNotFound().response;
 
   const parsed = await readBody(request, DeductBody);
   if ("response" in parsed) return parsed.response;
@@ -95,7 +93,7 @@ export async function POST(request: Request) {
   const userItems = await db
     .select()
     .from(pantryItems)
-    .where(eq(pantryItems.userId, profile.id));
+    .where(eq(pantryItems.householdId, householdId));
 
   const deducted: string[] = [];
   const removed: string[] = [];
@@ -109,7 +107,7 @@ export async function POST(request: Request) {
     if (match.quantity == null || match.quantity <= 0) {
       await db
         .delete(pantryItems)
-        .where(and(eq(pantryItems.id, match.id), eq(pantryItems.userId, profile.id)));
+        .where(and(eq(pantryItems.id, match.id), eq(pantryItems.householdId, householdId)));
       removed.push(match.name);
       continue;
     }
@@ -130,13 +128,13 @@ export async function POST(request: Request) {
       if (remaining <= 0) {
         await db
           .delete(pantryItems)
-          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.userId, profile.id)));
+          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.householdId, householdId)));
         removed.push(match.name);
       } else {
         await db
           .update(pantryItems)
           .set({ quantity: Math.round(remaining * 100) / 100 })
-          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.userId, profile.id)));
+          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.householdId, householdId)));
         deducted.push(match.name);
       }
     } else if (sameFamily(pantryUnit, recipeUnit)) {
@@ -150,13 +148,13 @@ export async function POST(request: Request) {
       if (remaining <= 0) {
         await db
           .delete(pantryItems)
-          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.userId, profile.id)));
+          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.householdId, householdId)));
         removed.push(match.name);
       } else {
         await db
           .update(pantryItems)
           .set({ quantity: Math.round(remaining * 100) / 100 })
-          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.userId, profile.id)));
+          .where(and(eq(pantryItems.id, match.id), eq(pantryItems.householdId, householdId)));
         deducted.push(match.name);
       }
     } else {

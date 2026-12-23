@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { userFoodPreferences } from "@/lib/db/schema";
 import { DIET_PREFIX, kvGet, kvSet } from "@/lib/kv";
+import { ensureHousehold } from "@/lib/households";
 import { FOOD_CHECK_MODEL, getOpenAI } from "@/lib/openai";
 
 interface Rule {
@@ -230,13 +231,17 @@ export interface DietFilter {
   violations(texts: string[]): string[];
 }
 
-/** The user's "don't eat" list and restrictions, straight from the database. */
+/**
+ * The "never eat" list and restrictions of the person's whole household (everyone's entries,
+ * combined), straight from the database: a recipe has to work for everyone at the table.
+ */
 export async function loadDietLists(profileId: number): Promise<DietLists> {
-  const prefs = await db.select().from(userFoodPreferences).where(eq(userFoodPreferences.userId, profileId));
-  return {
-    dislikes: prefs.filter((p) => p.type === "dislike").map((p) => p.preference),
-    restrictions: prefs.filter((p) => p.type === "restriction").map((p) => p.preference),
-  };
+  const householdId = await ensureHousehold(profileId);
+  const prefs = await db.select().from(userFoodPreferences).where(eq(userFoodPreferences.householdId, householdId));
+  const unique = (type: string) => [
+    ...new Map(prefs.filter((p) => p.type === type).map((p) => [p.preference.trim().toLowerCase(), p.preference.trim()])).values(),
+  ];
+  return { dislikes: unique("dislike"), restrictions: unique("restriction") };
 }
 
 export async function buildDietFilter(lists: DietLists): Promise<DietFilter> {

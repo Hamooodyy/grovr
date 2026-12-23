@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { userProfiles, userFoodPreferences, pantryItems, recipeFeedback } from "@/lib/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { getItemFreshness } from "@/lib/freshness";
+import { ensureHousehold } from "@/lib/households";
 
 /** user_food_preferences type for "Not a fan of": soft dislikes, avoided unless the user asks */
 export const NOT_A_FAN = "avoid";
@@ -36,22 +37,33 @@ export interface RecipeContext {
   frequency: string;
 }
 
+/**
+ * The kitchen, preferences and ratings are the household's (everyone's, combined);
+ * servings, cook time and how often they cook are this person's own answers.
+ */
 export async function loadRecipeContext(profile: Profile): Promise<RecipeContext> {
+  const householdId = await ensureHousehold(profile.id);
   // Fetch pantry, preferences, and feedback in parallel
   const [items, preferences, feedback] = await Promise.all([
-    db.select().from(pantryItems).where(eq(pantryItems.userId, profile.id)),
-    db.select().from(userFoodPreferences).where(eq(userFoodPreferences.userId, profile.id)),
+    db.select().from(pantryItems).where(eq(pantryItems.householdId, householdId)),
+    db.select().from(userFoodPreferences).where(eq(userFoodPreferences.householdId, householdId)),
     db
       .select()
       .from(recipeFeedback)
-      .where(eq(recipeFeedback.userId, profile.id))
+      .where(eq(recipeFeedback.householdId, householdId))
       .orderBy(desc(recipeFeedback.createdAt)),
   ]);
 
-  const likes = preferences.filter((p) => p.type === "like").map((p) => p.preference);
-  const dislikes = preferences.filter((p) => p.type === "dislike").map((p) => p.preference);
-  const restrictions = preferences.filter((p) => p.type === "restriction").map((p) => p.preference);
-  const notAFan = preferences.filter((p) => p.type === NOT_A_FAN).map((p) => p.preference);
+  // Members can enter the same thing ("Peanuts", "peanuts"): one of each
+  const ofType = (type: string) => [
+    ...new Map(
+      preferences.filter((p) => p.type === type).map((p) => [p.preference.trim().toLowerCase(), p.preference.trim()])
+    ).values(),
+  ];
+  const likes = ofType("like");
+  const dislikes = ofType("dislike");
+  const restrictions = ofType("restriction");
+  const notAFan = ofType(NOT_A_FAN);
 
   // feedback is newest first
   const recent = (rating: string) =>

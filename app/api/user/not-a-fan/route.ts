@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { getProfile, profileNotFound, requireUser } from "@/lib/auth";
+import { requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
 import { userFoodPreferences } from "@/lib/db/schema";
 import { NOT_A_FAN } from "@/lib/recipe-context";
 
 /**
- * "Not a fan of": foods a user would rather skip, saved from a thumbs-down
+ * "Not a fan of": foods the household would rather skip (everyone's, combined), saved from a thumbs-down
  * ("Didn't like an ingredient") or added in Profile. A soft preference: recipes
  * avoid them unless the user asks, unlike the hard "don't eat" list.
  * Stored in user_food_preferences with type "avoid".
@@ -25,10 +25,9 @@ const cleanName = (v: unknown) =>
  * Returns: { added: string[] }
  */
 export async function POST(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const profile = await getProfile(user.userId);
-  if (!profile) return profileNotFound().response;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { profile, householdId } = ctx;
 
   let names: string[];
   try {
@@ -42,14 +41,14 @@ export async function POST(request: Request) {
   const existing = await db
     .select({ preference: userFoodPreferences.preference })
     .from(userFoodPreferences)
-    .where(and(eq(userFoodPreferences.userId, profile.id), eq(userFoodPreferences.type, NOT_A_FAN)));
+    .where(and(eq(userFoodPreferences.householdId, householdId), eq(userFoodPreferences.type, NOT_A_FAN)));
   const have = new Set(existing.map((p) => p.preference.toLowerCase()));
   const added = [...new Set(names)].filter((n) => !have.has(n)).slice(0, Math.max(0, MAX_TOTAL - have.size));
 
   if (added.length > 0) {
     await db
       .insert(userFoodPreferences)
-      .values(added.map((preference) => ({ userId: profile.id, preference, type: NOT_A_FAN })));
+      .values(added.map((preference) => ({ userId: profile.id, householdId, preference, type: NOT_A_FAN })));
   }
   return NextResponse.json({ added });
 }
@@ -59,10 +58,9 @@ export async function POST(request: Request) {
  * Body: { name: string }
  */
 export async function DELETE(request: Request) {
-  const user = await requireUser();
-  if ("response" in user) return user.response;
-  const profile = await getProfile(user.userId);
-  if (!profile) return profileNotFound().response;
+  const ctx = await requireHousehold();
+  if ("response" in ctx) return ctx.response;
+  const { householdId } = ctx;
 
   let name: string;
   try {
@@ -76,7 +74,7 @@ export async function DELETE(request: Request) {
     .delete(userFoodPreferences)
     .where(
       and(
-        eq(userFoodPreferences.userId, profile.id),
+        eq(userFoodPreferences.householdId, householdId),
         eq(userFoodPreferences.type, NOT_A_FAN),
         eq(userFoodPreferences.preference, name)
       )

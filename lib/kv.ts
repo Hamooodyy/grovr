@@ -39,6 +39,17 @@ export async function kvGet<T>(key: string): Promise<T | null> {
   }
 }
 
+/** Many keys in ONE cache command (Upstash counts commands, so N separate gets cost N). Nulls when KV is down. */
+export async function kvGetMany<T>(keys: string[]): Promise<Array<T | null>> {
+  if (keys.length === 0) return [];
+  try {
+    return await kv.mget<T[]>(...keys);
+  } catch (err) {
+    console.warn(`[kv] mget failed for ${keys.length} keys:`, err);
+    return keys.map(() => null);
+  }
+}
+
 export async function kvSet<T>(
   key: string,
   value: T,

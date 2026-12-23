@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChevronRight } from "lucide-react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { useAuth, useUser } from "@clerk/expo";
 import {
+  ApiError,
+  getHousehold,
+  previewHouseholdInvite,
+  acceptHouseholdInvite,
+  declineHouseholdInvite,
+  leaveHousehold,
+  type HouseholdView,
   getPantryItems,
   suggestRecipes,
   addToShoppingList,
@@ -22,8 +30,11 @@ import { BrandedLoader } from "../../components/BrandedLoader";
 import { Button } from "../../components/Button";
 import { Toast } from "../../components/Toast";
 import { PantryEditSheet } from "../../components/PantryEditSheet";
-import * as SecureStore from "expo-secure-store";
-import { askAndRegister, pushPermission } from "../../lib/notifications";
+import { InviteCard } from "../../components/household/InviteCard";
+import { AcceptSheet, type AcceptChoice } from "../../components/household/AcceptSheet";
+import { BlockedSheet } from "../../components/household/BlockedSheet";
+import { ReviewInvitesSheet } from "../../components/household/ReviewInvitesSheet";
+import { ConfirmSheet, type ConfirmRequest } from "../../components/ConfirmSheet";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -56,9 +67,6 @@ function listWords(names: string[]): string {
   return list.charAt(0).toUpperCase() + list.slice(1);
 }
 
-/** Remembers that the daily-idea card was answered, so it shows once */
-const DAILY_IDEA_ASKED = "grovr.dailyIdeaAsked";
-
 export default function HomeScreen() {
   const router = useRouter();
   const { getToken, sessionId } = useAuth();
@@ -72,22 +80,128 @@ export default function HomeScreen() {
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [recipesLoading, setRecipesLoading] = useState(false);
   const [toast, setToast] = useState("");
-  // One-time offer of the daily notification, while iOS hasn't asked yet ("Not now" remembers)
-  const [offerDailyIdea, setOfferDailyIdea] = useState(false);
-  useEffect(() => {
-    (async () => {
-      const said = await SecureStore.getItemAsync(DAILY_IDEA_ASKED).catch(() => null);
-      if (!said && (await pushPermission()) === "undetermined") setOfferDailyIdea(true);
-    })();
+  // ── Household invites (cards above tonight's top pick) ──
+  const [household, setHousehold] = useState<HouseholdView | null>(null);
+  const [dismissedCancelled, setDismissedCancelled] = useState<number[]>([]);
+  const [acceptingId, setAcceptingId] = useState<number | null>(null);
+  const [acceptChoice, setAcceptChoice] = useState<(AcceptChoice & { inviteId: number }) | null>(null);
+  const [blocked, setBlocked] = useState<{ name: string; invite: HouseholdView["invites"][number] } | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+
+  const loadHousehold = useCallback(async () => {
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      const view = await getHousehold(token);
+      setHousehold(view);
+      if (view.notice) setToast(view.notice);
+    } catch {
+      /* Home works without it */
+    }
   }, []);
 
-  async function answerDailyIdea(turnOn: boolean) {
-    setOfferDailyIdea(false);
-    await SecureStore.setItemAsync(DAILY_IDEA_ASKED, "yes").catch(() => {});
-    if (!turnOn) return;
-    const permission = await askAndRegister(() => getTokenRef.current());
-    if (permission === "granted") setToast("You'll get one idea a day, around 11:30 AM Eastern.");
+  useFocusEffect(
+    useCallback(() => {
+      if (sessionId) loadHousehold();
+    }, [loadHousehold, sessionId])
+  );
+
+  /** iOS can't open a sheet while another is closing */
+  const afterSheet = (fn: () => void) => setTimeout(fn, 320);
+
+  async function startAccept(invite: HouseholdView["invites"][number]) {
+    setAcceptingId(invite.id);
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      const preview = await previewHouseholdInvite(token, invite.id);
+      if (preview.blockedBy) setBlocked({ name: preview.blockedBy, invite });
+      else if (preview.myItems === 0) await join(invite.id, preview.ownerFirstName, "combine");
+      else setAcceptChoice({ ...preview, inviteId: invite.id });
+    } catch (err) {
+      setToast(err instanceof ApiError && err.code === "invite_cancelled" ? "This invite was cancelled." : "Couldn't open the invite. Please try again.");
+      loadHousehold();
+    } finally {
+      setAcceptingId(null);
+    }
   }
+
+  async function join(inviteId: number, ownerFirstName: string, kitchen: "combine" | "theirs") {
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      await acceptHouseholdInvite(token, inviteId, kitchen);
+      setAcceptChoice(null);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setToast(`You joined ${ownerFirstName}'s household.`);
+      // The kitchen, list and picks are the household's now
+      loadHousehold();
+      fetchData();
+    } catch (err) {
+      setAcceptChoice(null);
+      const code = err instanceof ApiError ? err.code : null;
+      setToast(
+        code === "household_full"
+          ? "That household already has 6 people."
+          : code === "invite_cancelled"
+            ? "This invite was cancelled."
+            : code === "in_shared_household"
+              ? "Leave your current household first."
+              : "Couldn't join. Please try again."
+      );
+      loadHousehold();
+    }
+  }
+
+  async function leaveThenAccept() {
+    const target = blocked?.invite;
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      await leaveHousehold(token);
+    } catch (err) {
+      setBlocked(null);
+      if (err instanceof ApiError && err.code === "owner_must_transfer") {
+        afterSheet(() =>
+          setConfirm({
+            title: "Make someone else the owner first",
+            message: "You own your current household. In Profile, tap a member and choose Make owner, then you can leave.",
+            confirmLabel: "",
+            noticeOnly: true,
+            cancelLabel: "OK",
+          })
+        );
+      } else {
+        setToast("Couldn't leave. Please try again.");
+      }
+      return;
+    }
+    setBlocked(null);
+    if (target) afterSheet(() => startAccept(target));
+  }
+
+  function askDecline(invite: HouseholdView["invites"][number]) {
+    setConfirm({
+      title: `Decline ${invite.fromFirstName}'s invite?`,
+      message: `You won't join ${invite.householdOwnerFirstName}'s household. ${invite.fromFirstName} can invite you again later.`,
+      confirmLabel: "Decline invite",
+      busyLabel: "Declining...",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          const token = await getTokenRef.current();
+          if (token) await declineHouseholdInvite(token, invite.id);
+        } catch {
+          setToast("Couldn't decline. Please try again.");
+        }
+        await loadHousehold();
+      },
+    });
+  }
+
+  const invites = household?.invites ?? [];
+  const cancelled = (household?.cancelledInvites ?? []).filter((c) => !dismissedCancelled.includes(c.id));
 
   // A Use soon row opens its edit sheet here, which asks "Still good?" first
   const [checking, setChecking] = useState<PantryItemResponse | null>(null);
@@ -211,6 +325,25 @@ export default function HomeScreen() {
           {hasPantry && <Text style={[text.body, styles.lead]}>Here's what looks good tonight.</Text>}
         </View>
 
+        {/* Household invites: one card at a time */}
+        {invites.length === 1 ? (
+          <InviteCard
+            kind="one"
+            fromFirstName={invites[0].fromFirstName}
+            accepting={acceptingId === invites[0].id}
+            onAccept={() => startAccept(invites[0])}
+            onDecline={() => askDecline(invites[0])}
+          />
+        ) : invites.length > 1 ? (
+          <InviteCard kind="many" names={invites.map((i) => i.fromName)} onReview={() => setReviewing(true)} />
+        ) : cancelled.length > 0 ? (
+          <InviteCard
+            kind="cancelled"
+            fromFirstName={cancelled[0].fromFirstName}
+            onDismiss={() => setDismissedCancelled((d) => [...d, cancelled[0].id])}
+          />
+        ) : null}
+
         {/* Empty or nearly empty kitchen */}
         {isBareKitchen && (
           <View style={styles.bare}>
@@ -259,21 +392,6 @@ export default function HomeScreen() {
         {/* Recipe chat entry: always visible, even while picks load */}
         <AskBar />
 
-        {offerDailyIdea && (
-          <View style={styles.bare}>
-            <View style={{ gap: space[1] }}>
-              <Text style={[text.heading, { color: role.ink }]}>Want one idea a day?</Text>
-              <Text style={[text.body, { color: role.muted }]}>
-                A lunch or dinner idea from what's in your kitchen, around 11:30 AM. Turn it off anytime in Profile.
-              </Text>
-            </View>
-            <View style={styles.bareActions}>
-              <Button title="Turn on" onPress={() => answerDailyIdea(true)} />
-              <Button title="Not now" variant="quiet" onPress={() => answerDailyIdea(false)} />
-            </View>
-          </View>
-        )}
-
         {/* Use soon */}
         {hasPantry && useSoon.length > 0 && (
           <View>
@@ -321,6 +439,26 @@ export default function HomeScreen() {
           setToast(`Removed ${gone.name.toLowerCase()}.`);
         }}
       />
+      <AcceptSheet
+        choice={acceptChoice}
+        onClose={() => setAcceptChoice(null)}
+        onJoin={(kitchen) => (acceptChoice ? join(acceptChoice.inviteId, acceptChoice.ownerFirstName, kitchen) : Promise.resolve())}
+      />
+      <BlockedSheet currentOwner={blocked?.name ?? null} onClose={() => setBlocked(null)} onLeave={leaveThenAccept} />
+      <ReviewInvitesSheet
+        visible={reviewing}
+        invites={invites}
+        onClose={() => setReviewing(false)}
+        onAccept={(inv) => {
+          setReviewing(false);
+          afterSheet(() => startAccept(inv));
+        }}
+        onDecline={(inv) => {
+          setReviewing(false);
+          afterSheet(() => askDecline(inv));
+        }}
+      />
+      <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />
       <Toast message={toast} visible={!!toast} onDismiss={() => setToast("")} />
     </View>
   );
