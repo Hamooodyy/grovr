@@ -23,7 +23,7 @@ export function OptionRow({ label, selected, onPress, kind = "radio", detail }: 
     >
       {detail ? (
         <View style={styles.words}>
-          <Text style={[text.strong, styles.label]}>{label}</Text>
+          <Text style={[text.strong, { color: role.ink }]}>{label}</Text>
           <Text style={[text.small, { color: role.muted }]}>{detail}</Text>
         </View>
       ) : (
