@@ -7,7 +7,7 @@ import { GrovrLogo } from "../../components/GrovrLogo";
 import { LOGO_SIZE, LOGO_TOP } from "../../components/LogoScreen";
 
 const BENEFITS = [
-  "Cook with what you've got",
+  "Cook with what you have",
   "Buy only what you need",
 ] as const;
 
