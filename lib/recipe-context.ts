@@ -94,8 +94,8 @@ export async function loadRecipeContext(profile: Profile): Promise<RecipeContext
   const cookTimeMap: Record<string, string> = {
     "15_20": "quick meals under 20 minutes",
     "30": "about 30 minutes",
-    "45_60": "45-60 minutes",
-    "enjoy": "45-60 minutes (enjoys cooking)", // older onboarding value
+    "45_60": "over an hour", // value kept from when the option read "45-60 minutes"
+    "enjoy": "over an hour (enjoys cooking)", // older onboarding value
     "depends": "flexible",
   };
   const cookTimes = (profile.cookingTimes ?? [])

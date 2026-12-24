@@ -17,7 +17,7 @@ const FREQUENCY_OPTIONS = [
 const TIME_OPTIONS = [
   { value: "15_20", label: "15–20 minutes" },
   { value: "30", label: "30 minutes" },
-  { value: "45_60", label: "45–60 minutes" },
+  { value: "45_60", label: "Over an hour" },
   { value: "depends", label: "Depends on the day" },
 ] as const;
 
