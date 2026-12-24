@@ -324,6 +324,7 @@ export default function ImportScreen() {
 
   if (phase.kind === "watching") {
     // The read carries on on the server either way; the Cookbook card picks it up
+    const uploading = phase.importId === null;
     const leave = () => {
       run.current++;
       router.back();
@@ -337,19 +338,21 @@ export default function ImportScreen() {
           <GrovrLogo size={LOGO_SIZE} animate="loop" />
           <View style={styles.workingWords}>
             <Text style={[text.heading, styles.center, { color: role.ink }]} accessibilityLiveRegion="polite">
-              Watching the video...
+              {uploading ? "Uploading the video..." : "Watching the video..."}
             </Text>
             <ProgressLine creepMs={50000} />
             <Text style={[text.small, styles.center, { color: role.muted }]}>
-              This takes up to a minute. You can leave, and the recipe will be waiting in your cookbook.
+              {uploading
+                ? "Stay on this screen while the video uploads."
+                : "This takes up to a minute. You can leave, and the recipe will be waiting in your cookbook."}
             </Text>
           </View>
           <Button
-            title="Keep going in the background"
+            title="Back to cookbook"
             variant="secondary"
             onPress={leave}
-            disabled={phase.importId === null}
-            accessibilityHint={phase.importId === null ? "Available once the video has uploaded" : undefined}
+            disabled={uploading}
+            accessibilityHint={uploading ? "Available once the video has uploaded" : undefined}
             style={styles.background}
           />
         </View>
