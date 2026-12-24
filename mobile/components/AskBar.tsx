@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowRight, MessageCircle } from "lucide-react-native";
+import { ArrowRight, Sparkles } from "lucide-react-native";
 import { radii, role, space, text } from "../lib/theme";
 
 /** "Ask for something else" box that opens the recipe chat. Used on Home and the Cook tab. */
@@ -13,7 +13,7 @@ export function AskBar({ style, label = "Ask for something else" }: { style?: St
       accessibilityRole="button"
       accessibilityLabel="Ask Grovr for a recipe"
     >
-      <MessageCircle size={22} strokeWidth={1.6} color={role.green} />
+      <Sparkles size={22} strokeWidth={1.6} color={role.green} />
       <Text style={[text.body, styles.text]}>{label}</Text>
       <View style={styles.send}>
         <ArrowRight size={20} strokeWidth={1.6} color={role.page} />
