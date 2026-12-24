@@ -18,7 +18,7 @@ interface HouseholdSectionProps {
 
 /**
  * Profile → Household (first section). Solo: one sentence and Invite someone. Shared: members
- * (owner first), pending invites, Invite someone, the shared note, Leave household.
+ * (owner first), pending invites, Invite someone, the shared note; Leave household sits beside the title.
  * mobile/grovr-households: ProfileHouseholdSolo, ProfileHousehold, ProfileHouseholdMember, ProfileHouseholdFull.
  */
 export function HouseholdSection({ view, onInvite, onCancelInvite, onMemberPress, onLeave }: HouseholdSectionProps) {
@@ -41,9 +41,12 @@ export function HouseholdSection({ view, onInvite, onCancelInvite, onMemberPress
 
   return (
     <View style={styles.section}>
-      <Text style={[text.heading, { color: role.ink }]} accessibilityRole="header">
-        Household
-      </Text>
+      <View style={styles.header}>
+        <Text style={[text.heading, styles.title]} accessibilityRole="header">
+          Household
+        </Text>
+        {alone ? null : <TextLink title="Leave household" tone="clay" onPress={onLeave} />}
+      </View>
 
       {alone && view.sentInvites.length === 0 ? (
         <>
@@ -91,10 +94,7 @@ export function HouseholdSection({ view, onInvite, onCancelInvite, onMemberPress
           {invite}
           {full ? <Text style={[text.small, styles.fullNote]}>Households can have up to 6 people.</Text> : null}
           {alone ? null : (
-            <>
-              <Text style={[text.small, styles.note]}>You share a kitchen, list, food preferences and cookbook.</Text>
-              <TextLink title="Leave household" tone="clay" onPress={onLeave} style={styles.leave} />
-            </>
+            <Text style={[text.small, styles.note]}>You share a kitchen, list, food preferences and cookbook.</Text>
           )}
         </>
       )}
@@ -106,10 +106,11 @@ const styles = StyleSheet.create({
   section: { gap: space[3] },
   list: { borderTopWidth: 1, borderTopColor: role.line },
   // Spacing from the design, on top of the section's 12 gap: list → button 28, sentence → button 16,
-  // button → full note 8, → shared note 24, note → leave link 16
+  // button → full note 8, → shared note 24
   button: { marginTop: space[4] },
   soloButton: { marginTop: space[1] },
   fullNote: { color: role.muted, marginTop: -space[1] },
   note: { color: role.muted, marginTop: space[3] },
-  leave: { alignSelf: "flex-start", marginTop: space[1] },
+  header: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  title: { flex: 1, color: role.ink },
 });
