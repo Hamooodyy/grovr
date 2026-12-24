@@ -5,6 +5,7 @@ import { savedRecipes } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { id, readBody, recipeIngredient, recipeTitle } from "@/lib/validate";
+import { dietWarnings } from "@/lib/recipe-import";
 
 const SaveBody = z.object({
   title: recipeTitle,
@@ -15,6 +16,11 @@ const SaveBody = z.object({
   ingredients: z.array(recipeIngredient).max(60).optional(),
   instructions: z.array(z.string().max(2000)).max(40).optional(),
   cooked: z.boolean().optional(),
+  // Imported recipes: where it came from (none for photos and pasted text), and that it was imported,
+  // so the household's diet warnings are worked out and kept with it
+  imported: z.boolean().optional(),
+  sourceUrl: z.url({ protocol: /^https?$/ }).max(2000).nullish(),
+  sourceName: z.string().trim().max(120).nullish(),
 });
 
 const IdBody = z.object({ id });
@@ -47,6 +53,9 @@ export async function GET() {
       instructions: r.instructions,
       createdAt: r.createdAt,
       cookedAt: r.cookedAt,
+      sourceUrl: r.sourceUrl,
+      sourceName: r.sourceName,
+      dietWarnings: r.dietWarnings,
     })),
   });
 }
@@ -64,6 +73,8 @@ export async function POST(request: Request) {
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
 
+  // Worked out here from the recipe as saved (after any edits on the review screen), not trusted from the app
+  const warnings = body.imported ? await dietWarnings(profile.id, (body.ingredients ?? []).map((i) => ({ name: i.name }))) : [];
 
   const inserted = await db
     .insert(savedRecipes)
@@ -78,6 +89,9 @@ export async function POST(request: Request) {
       ingredients: body.ingredients ?? [],
       instructions: body.instructions ?? [],
       cookedAt: body.cooked === true ? new Date() : null,
+      sourceUrl: body.imported ? (body.sourceUrl ?? null) : null,
+      sourceName: body.imported ? (body.sourceName ?? null) : null,
+      dietWarnings: warnings.length > 0 ? warnings : null,
     })
     .returning();
 
