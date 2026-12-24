@@ -21,21 +21,10 @@ export function warningDetail(warnings: DietWarning[]): string {
   return `Not ${restriction.label.toLowerCase()}`;
 }
 
-/** "Has shrimp, which is on your never-eat list" / "Has chicken broth, which isn't vegetarian" */
+/** "Contains shrimp", "Contains shrimp and chicken broth": which list it breaks is on the ingredient's own line */
 export function warningSentences(warnings: DietWarning[]): string[] {
-  const sentences: string[] = [];
-  const neverEat = [...new Set(warnings.filter((w) => w.list === "never-eat").map((w) => itemWord(w.ingredient)))];
-  if (neverEat.length > 0) {
-    sentences.push(`Has ${joinWords(neverEat)}, which ${neverEat.length > 1 ? "are" : "is"} on your never-eat list`);
-  }
-  const byRestriction = new Map<string, Set<string>>();
-  for (const w of warnings.filter((x) => x.list === "restriction")) {
-    byRestriction.set(w.label, (byRestriction.get(w.label) ?? new Set()).add(itemWord(w.ingredient)));
-  }
-  for (const [label, items] of byRestriction) {
-    sentences.push(`Has ${joinWords([...items])}, which ${items.size > 1 ? "aren't" : "isn't"} ${label.toLowerCase()}`);
-  }
-  return sentences;
+  const items = [...new Set(warnings.map((w) => itemWord(w.ingredient)))];
+  return items.length > 0 ? [`Contains ${joinWords(items)}`] : [];
 }
 
 /**

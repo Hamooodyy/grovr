@@ -116,7 +116,7 @@ All built from components that already exist. Nothing new in the theme.
 | Limit | You've reached your daily limit · Video limit only: Choose a video's second line becomes "You've reached today's video limit" |
 | Review | Check the recipe · Title · Description · Time · Level · Servings · Ingredients ({n}) · Method ({n}) · Add ingredient · Add step · Save to cookbook · Discard |
 | Estimated note | Marked amounts are our best guess from the video. Check them before saving. |
-| Warning | Has {item}, which is on your {never-eat/allergy} list |
+| Warning | Contains {item} (changed after the design; the ingredient's own line still says which list) |
 | Saved | Saved to your cookbook |
 | Credit | From {handle} on TikTok · From {site name} |
 
