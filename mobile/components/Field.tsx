@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle } from "react-native";
 import { radii, role, space, text } from "../lib/theme";
 
 interface FieldProps extends Omit<TextInputProps, "style"> {
@@ -11,10 +11,12 @@ interface FieldProps extends Omit<TextInputProps, "style"> {
   helper?: string;
   /** Only read aloud, for a box whose meaning is clear from the heading above it */
   hideLabel?: boolean;
+  /** For a box that isn't one line: a multi-line step, a bigger title */
+  inputStyle?: StyleProp<TextStyle>;
 }
 
 /** Labeled text input: 52 tall, paper fill, outline border, green when focused. */
-export function Field({ label, error, helper, hideLabel, onFocus, onBlur, ...input }: FieldProps) {
+export function Field({ label, error, helper, hideLabel, inputStyle, onFocus, onBlur, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.wrap}>
@@ -32,7 +34,7 @@ export function Field({ label, error, helper, hideLabel, onFocus, onBlur, ...inp
           setFocused(false);
           onBlur?.(e);
         }}
-        style={[styles.input, focused && styles.focused, !!error && styles.errorBox]}
+        style={[styles.input, inputStyle, focused && styles.focused, !!error && styles.errorBox]}
       />
       {error ? (
         <Text style={[text.small, styles.error]} accessibilityLiveRegion="polite">

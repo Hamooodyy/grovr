@@ -30,6 +30,8 @@ import { Button } from "../../components/Button";
 import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
 import { RecipeCard } from "../../components/RecipeCard";
 import { LetsCookButton } from "../../components/LetsCookButton";
+import { Toast } from "../../components/Toast";
+import { takeFlash } from "../../lib/flash";
 
 const FILTERS = ["For you", "Cookbook"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -58,6 +60,7 @@ export default function RecipesScreen() {
   const [filter, setFilter] = useState<Filter>("For you");
   const [cookbookQuery, setCookbookQuery] = useState("");
   const [cookbookTab, setCookbookTab] = useState<"saved" | "cooked">("saved");
+  const [toast, setToast] = useState<string | null>(null);
   const [feedbackMap, setFeedbackMap] = useState<Record<string, "like" | "dislike">>({});
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
@@ -135,6 +138,13 @@ export default function RecipesScreen() {
         } catch { /* ignore */ }
       }
       if (sessionId) loadSavedAndPantry();
+      // Back from Import with a saved recipe: show it in the cookbook
+      const flash = takeFlash();
+      if (flash) {
+        setFilter("Cookbook");
+        setCookbookTab("saved");
+        setToast(flash.message);
+      }
     }, [sessionId])
   );
 
@@ -517,6 +527,7 @@ export default function RecipesScreen() {
         ingredients={dislikeTarget?.ingredients}
         onDone={handleDislikeReason}
       />
+      <Toast message={toast ?? ""} visible={!!toast} onDismiss={() => setToast(null)} />
     </GestureHandlerRootView>
   );
 }

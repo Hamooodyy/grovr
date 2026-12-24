@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Camera, ClipboardPaste, Image as ImageIcon, Video, X, ChevronRight } from "lucide-react-native";
-import { ApiError, getImportQuota, importRecipe, type ImportQuota, type ImportResult } from "../lib/api";
+import { ApiError, getImportQuota, importRecipe, saveImportedRecipe, type ImportedRecipe, type ImportQuota, type ImportResult } from "../lib/api";
+import { setFlash } from "../lib/flash";
+import { ReviewRecipe } from "../components/import/ReviewRecipe";
 import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
 import { icons, layout, radii, role, space, text } from "../lib/theme";
 import { usePreview } from "../lib/dev-preview";
@@ -12,6 +14,7 @@ import { Button } from "../components/Button";
 import { GrovrLogo } from "../components/GrovrLogo";
 import { ProgressLine } from "../components/ProgressLine";
 import { LOGO_SIZE } from "../components/LogoScreen";
+import { Toast } from "../components/Toast";
 
 /**
  * Import a recipe: paste a link or the recipe text, or use a photo or video → Grovr reads it
@@ -37,6 +40,67 @@ type Phase =
   | { kind: "reading"; photoUri?: string }
   | { kind: "result"; result: ImportResult };
 
+// Development previews only: the review states in the design
+const SAMPLE_PASTA: ImportResult = {
+  status: "ready",
+  credit: { url: "https://www.tiktok.com/@lindsay.cooks/video/7451923804", name: "@lindsay.cooks" },
+  warnings: [],
+  recipeCount: 1,
+  remaining: 7,
+  recipe: {
+    title: "Creamy chili crisp pasta",
+    description: "Spicy, garlicky noodles in a quick butter and parmesan sauce.",
+    cookTime: "20 min",
+    difficulty: "Easy",
+    servings: 2,
+    ingredients: [
+      { name: "Spaghetti", quantity: "8", unit: "oz", estimated: false },
+      { name: "Chili crisp", quantity: "2", unit: "tbsp", estimated: true },
+      { name: "Garlic", quantity: "3", unit: "clove", estimated: false },
+      { name: "Butter", quantity: "2", unit: "tbsp", estimated: false },
+      { name: "Parmesan, grated", quantity: "0.5", unit: "cup", estimated: true },
+      { name: "Scallions", quantity: "2", unit: "ct", estimated: false },
+      { name: "Soy sauce", quantity: "1", unit: "tbsp", estimated: false },
+      { name: "Pasta water", quantity: "0.5", unit: "cup", estimated: true },
+    ],
+    instructions: [
+      "Cook the spaghetti in salted water. Save half a cup of the water before draining.",
+      "Melt the butter in a pan and cook the garlic for 1 minute.",
+      "Stir in the chili crisp and soy sauce, then add the pasta and the saved water.",
+      "Toss in the parmesan until glossy. Top with sliced scallions.",
+    ],
+  },
+};
+const SAMPLE_SHRIMP: ImportResult = {
+  status: "ready",
+  credit: { url: "https://cooking.nytimes.com/recipes/garlic-butter-shrimp", name: "NYT Cooking" },
+  warnings: [{ ingredient: "Shrimp, peeled", label: "Shellfish", list: "never-eat" }],
+  recipeCount: 1,
+  remaining: 7,
+  recipe: {
+    title: "Garlic butter shrimp with orzo",
+    description: "Juicy shrimp and lemony orzo, all in one pan.",
+    cookTime: "25 min",
+    difficulty: "Easy",
+    servings: 4,
+    ingredients: [
+      { name: "Shrimp, peeled", quantity: "1", unit: "lbs", estimated: false },
+      { name: "Orzo", quantity: "1", unit: "cup", estimated: false },
+      { name: "Garlic", quantity: "4", unit: "clove", estimated: false },
+      { name: "Butter", quantity: "3", unit: "tbsp", estimated: false },
+      { name: "Lemon", quantity: "1", unit: "ct", estimated: false },
+    ],
+    instructions: ["Toast the orzo in half the butter, then add 2 cups of water and simmer for 10 minutes.", "Add the shrimp and cook for 2 minutes a side."],
+  },
+};
+
+function previewPhase(preview: string | undefined): Phase {
+  if (preview === "reading") return { kind: "reading" };
+  if (preview === "review") return { kind: "result", result: SAMPLE_PASTA };
+  if (preview === "warning") return { kind: "result", result: SAMPLE_SHRIMP };
+  return { kind: "pick" };
+}
+
 function looksLikeLink(value: string): boolean {
   return /^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(value.trim());
 }
@@ -52,8 +116,9 @@ export default function ImportScreen() {
       ? { import: { limit: 10, used: 10, remaining: 0 }, importVideo: { limit: 5, used: 5, remaining: 0 } }
       : null
   );
-  const [phase, setPhase] = useState<Phase>(preview === "reading" ? { kind: "reading" } : { kind: "pick" });
+  const [phase, setPhase] = useState<Phase>(() => previewPhase(preview));
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const run = useRef(0); // a read the person backed out of is ignored
 
   useEffect(() => {
@@ -138,8 +203,39 @@ export default function ImportScreen() {
     );
   }
 
+  if (phase.kind === "result" && phase.result.status === "ready") {
+    const ready = phase.result;
+    async function save(recipe: ImportedRecipe) {
+      setSaving(true);
+      try {
+        const token = await getToken();
+        if (!token) throw new Error("Not signed in");
+        await saveImportedRecipe(token, recipe, ready.credit);
+        setFlash({ message: "Saved to your cookbook" });
+        router.back();
+      } catch {
+        setSaving(false);
+        setError("Couldn't save. Please try again.");
+      }
+    }
+    return (
+      <>
+        <ReviewRecipe
+          recipe={ready.recipe}
+          credit={ready.credit}
+          warnings={ready.warnings}
+          recipeCount={ready.recipeCount}
+          saving={saving}
+          onSave={save}
+          onDiscard={() => router.back()}
+        />
+        <Toast message={error ?? ""} visible={!!error} onDismiss={() => setError(null)} />
+      </>
+    );
+  }
+
   if (phase.kind === "result") {
-    // Built in the next groups: Check the recipe, and the "not enough" screens
+    // Built in the next group: the "not enough to work with" screens
     return (
       <View style={styles.container}>
         <View style={styles.topBar}>
