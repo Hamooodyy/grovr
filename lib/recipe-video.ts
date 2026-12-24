@@ -19,6 +19,16 @@ import type { ImageInput } from "@/lib/recipe-import";
 
 const run = promisify(execFile);
 
+/** Runs one step; a failure names the step, so a failed import says where it broke */
+async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`${name}: ${detail}`.slice(0, 500));
+  }
+}
+
 /** The design's limit: longer videos are turned away before anything is uploaded */
 export const MAX_VIDEO_SECONDS = 180;
 /** A 3-minute phone video at full quality; the app also asks iOS for a smaller export */
@@ -132,7 +142,7 @@ export async function readVideo(householdId: number, importId: number): Promise<
   const dir = await mkdtemp(join(tmpdir(), "grovr-video-"));
   try {
     const video = join(dir, "video");
-    await downloadVideo(householdId, importId, video);
+    await step("download", () => downloadVideo(householdId, importId, video));
     return await readVideoFile(video, dir);
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -153,15 +163,19 @@ export async function readVideoFile(video: string, dir: string): Promise<VideoRe
         () => true,
         () => false // a silent video: frames and caption only
       ),
-      ffmpeg(["-i", video, "-vf", `fps=1/${every.toFixed(2)},scale=${FRAME_WIDTH}:-2`, "-frames:v", String(FRAMES), "-q:v", "5", join(dir, "frame-%02d.jpg")]),
+      step("frames", () =>
+        ffmpeg(["-i", video, "-vf", `fps=1/${every.toFixed(2)},scale=${FRAME_WIDTH}:-2`, "-frames:v", String(FRAMES), "-q:v", "5", join(dir, "frame-%02d.jpg")])
+      ),
     ]);
 
     let transcript = "";
     if (hasAudio) {
-      const result = await getOpenAI().audio.transcriptions.create({
-        model: TRANSCRIBE_MODEL,
-        file: await toFile(await readFile(audio), "audio.mp3", { type: "audio/mpeg" }),
-      });
+      const result = await step("transcribe", async () =>
+        getOpenAI().audio.transcriptions.create({
+          model: TRANSCRIBE_MODEL,
+          file: await toFile(await readFile(audio), "audio.mp3", { type: "audio/mpeg" }),
+        })
+      );
       transcript = result.text.trim();
     }
 

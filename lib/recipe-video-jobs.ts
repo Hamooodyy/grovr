@@ -4,7 +4,7 @@
  * reading fails (the user's Clerk id, the day it was counted on, how it was counted).
  */
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { recipeImports } from "@/lib/db/schema";
 import { release, type Reservation } from "@/lib/daily-limit";
@@ -50,19 +50,23 @@ export async function currentJob(householdId: number): Promise<Row | null> {
   const [row] = await db
     .select()
     .from(recipeImports)
-    .where(eq(recipeImports.householdId, householdId))
+    // Failures someone has seen stay as "dismissed" (with what broke, for debugging) but don't show
+    .where(and(eq(recipeImports.householdId, householdId), ne(recipeImports.status, "dismissed")))
     .orderBy(desc(recipeImports.createdAt))
     .limit(1);
   if (!row) return null;
   const running = row.status === "uploading" || row.status === "reading";
   if (running && Date.now() - row.updatedAt.getTime() > STALE_MINUTES * 60_000) {
-    await finish(row, { status: "failed", error: "failed" });
+    await finish(row, { status: "failed", error: "failed", detail: `stale: no result after ${STALE_MINUTES} min (${row.status})` });
     return { ...row, status: "failed", error: "failed" };
   }
   return row;
 }
 
-async function finish(row: Row, update: { status: "ready"; result: ReadyResult } | { status: "failed"; error: string }) {
+async function finish(
+  row: Row,
+  update: { status: "ready"; result: ReadyResult } | { status: "failed"; error: string; detail?: string }
+) {
   if (update.status === "failed") {
     // A video that couldn't be read doesn't use up a video import
     const meta = row.result as JobMeta | null;
@@ -72,7 +76,8 @@ async function finish(row: Row, update: { status: "ready"; result: ReadyResult }
     .update(recipeImports)
     .set({
       status: update.status,
-      result: update.status === "ready" ? update.result : null,
+      // A failure keeps its counting details and what broke, for debugging
+      result: update.status === "ready" ? update.result : { ...(row.result as object | null), detail: update.detail ?? null },
       error: update.status === "failed" ? update.error : null,
       updatedAt: new Date(),
     })
@@ -86,8 +91,10 @@ async function finish(row: Row, update: { status: "ready"; result: ReadyResult }
 export async function runVideoJob(importId: number): Promise<void> {
   const [row] = await db.select().from(recipeImports).where(eq(recipeImports.id, importId));
   if (!row || row.status !== "reading") return;
+  let stage = "read";
   try {
     const read = await readVideo(row.householdId, row.id);
+    stage = "write";
     if (read.status === "too_long") return await finish(row, { status: "failed", error: "too_long" });
     if (!read.transcript && read.frames.length === 0) return await finish(row, { status: "failed", error: "not_recipe" });
 
@@ -98,11 +105,13 @@ export async function runVideoJob(importId: number): Promise<void> {
     });
     if (!written) return await finish(row, { status: "failed", error: "not_recipe" });
 
+    stage = "warnings";
     const warnings = await dietWarnings(row.userId, written.recipe.ingredients);
     await finish(row, { status: "ready", result: { recipe: written.recipe, warnings, recipeCount: written.recipeCount } });
   } catch (err) {
     console.error("[recipe-video] read failed:", err);
-    await finish(row, { status: "failed", error: "failed" });
+    const detail = err instanceof Error ? err.message : String(err);
+    await finish(row, { status: "failed", error: "failed", detail: `${stage}: ${detail}`.slice(0, 600) });
   } finally {
     await deleteVideo(row.householdId, row.id);
   }
@@ -110,6 +119,10 @@ export async function runVideoJob(importId: number): Promise<void> {
 
 /** Removes the household's import (saved, discarded, or a failure they've seen). */
 export async function removeJob(householdId: number, importId: number): Promise<void> {
-  await db.delete(recipeImports).where(and(eq(recipeImports.id, importId), eq(recipeImports.householdId, householdId)));
+  const where = and(eq(recipeImports.id, importId), eq(recipeImports.householdId, householdId));
+  const [row] = await db.select({ status: recipeImports.status }).from(recipeImports).where(where);
+  // Failures stay as "dismissed" so what broke can still be looked up; everything else goes
+  if (row?.status === "failed") await db.update(recipeImports).set({ status: "dismissed", updatedAt: new Date() }).where(where);
+  else await db.delete(recipeImports).where(where);
   await deleteVideo(householdId, importId);
 }
