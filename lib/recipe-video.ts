@@ -35,9 +35,13 @@ function blobPath(householdId: number, importId: number): string {
   return `recipe-imports/${householdId}/${importId}.mp4`;
 }
 
-/** The store's id, from the read-write token Vercel adds ("vercel_blob_rw_<storeId>_<secret>") */
+/**
+ * The store's id: BLOB_STORE_ID when the store is connected with Vercel's own sign-in (OIDC),
+ * else from the read-write token ("vercel_blob_rw_<storeId>_<secret>"). @vercel/blob accepts either.
+ */
 function storeId(): string {
-  return process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3] ?? "";
+  const id = process.env.BLOB_STORE_ID?.trim() || process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3] || "";
+  return id.replace(/^store_/, "");
 }
 
 /**
