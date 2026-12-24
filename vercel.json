@@ -1,9 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
-    {
+  "schedules": {
+    "daily-nudge": {
+      "schedule": "30 11 * * *",
+      "timezone": "America/New_York",
       "path": "/api/cron/daily-nudge",
-      "schedule": "30 16 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
