@@ -21,6 +21,7 @@ import {
 } from "../lib/api";
 import { setFlash } from "../lib/flash";
 import { ReviewRecipe } from "../components/import/ReviewRecipe";
+import { NotEnough, shortUrl, videoLength, type SourceCardInfo } from "../components/import/NotEnough";
 import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
 import { icons, inputFix, layout, radii, role, space, text } from "../lib/theme";
 import { usePreview } from "../lib/dev-preview";
@@ -57,6 +58,12 @@ const POLL_MS = 3000;
 
 /** What a read can end in: the server's answers, plus video failures */
 type Outcome = ImportResult | { status: "too_long" } | { status: "failed" };
+
+/** What was tried last, so "Try again" repeats it and the "not enough" card can show it */
+type LastTry =
+  | { kind: "paste"; text: string }
+  | { kind: "photo"; image: string; uri: string }
+  | { kind: "video"; uri: string; seconds: number; mimeType?: string | null };
 
 type Phase =
   | { kind: "pick" }
@@ -127,6 +134,11 @@ const SAMPLE_SHRIMP: ImportResult = {
 function previewPhase(preview: string | undefined): Phase {
   if (preview === "reading") return { kind: "reading" };
   if (preview === "watching") return { kind: "watching", importId: null };
+  if (preview === "needsvideo") return { kind: "result", result: { status: "needs_video", platform: "tiktok", credit: { url: "https://www.tiktok.com/@lindsay.cooks/video/7451923804", name: "@lindsay.cooks" } } };
+  if (preview === "instagram") return { kind: "result", result: { status: "needs_video", platform: "instagram", credit: null } };
+  if (preview === "notrecipe") return { kind: "result", result: { status: "not_recipe" } };
+  if (preview === "unreachable") return { kind: "result", result: { status: "unreachable" } };
+  if (preview === "toolong") return { kind: "result", result: { status: "too_long" } };
   if (preview === "review") return { kind: "result", result: SAMPLE_PASTA };
   if (preview === "warning") return { kind: "result", result: SAMPLE_SHRIMP };
   return { kind: "pick" };
@@ -151,6 +163,20 @@ export default function ImportScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const run = useRef(0); // a read the person backed out of is ignored
+  const last = useRef<LastTry | null>(
+    // Development previews: what the design's "not enough" screens show in their cards
+    preview === "needsvideo"
+      ? { kind: "paste", text: "https://www.tiktok.com/@lindsay.cooks/video/7451923804" }
+      : preview === "instagram"
+        ? { kind: "paste", text: "https://www.instagram.com/reel/C9xQ2bLs" }
+        : preview === "unreachable"
+          ? { kind: "paste", text: "https://bestfoodblog.com/recipes/weeknight-ragu" }
+          : preview === "notrecipe"
+            ? { kind: "video", uri: "", seconds: 48 }
+            : preview === "toolong"
+              ? { kind: "video", uri: "", seconds: 432 }
+              : null
+  );
   // Opened from the Cookbook card ("Check it"): show that video import's recipe
   const { importId: cardImport } = useLocalSearchParams<{ importId?: string }>();
 
@@ -201,6 +227,7 @@ export default function ImportScreen() {
   const canRead = !outOfImports && (looksLikeLink(trimmed) || trimmed.length >= MIN_TEXT_CHARS);
 
   async function read(input: { kind: "paste"; text: string } | { kind: "photo"; image: string }, photoUri?: string) {
+    last.current = input.kind === "paste" ? input : { ...input, uri: photoUri ?? "" };
     const mine = ++run.current;
     setError(null);
     setPhase({ kind: "reading", photoUri });
@@ -236,14 +263,20 @@ export default function ImportScreen() {
   }
 
   async function useVideo() {
+    if (outOfVideos) return;
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["videos"],
       // A smaller copy uploads faster and is plenty to hear the voiceover and read on-screen text
       videoExportPreset: ImagePicker.VideoExportPreset.H264_960x540,
     });
     if (picked.canceled || picked.assets.length === 0) return;
-    const video = picked.assets[0];
-    const seconds = (video.duration ?? 0) / 1000;
+    const asset = picked.assets[0];
+    await startVideo({ kind: "video", uri: asset.uri, seconds: (asset.duration ?? 0) / 1000, mimeType: asset.mimeType });
+  }
+
+  async function startVideo(video: Extract<LastTry, { kind: "video" }>) {
+    last.current = video;
+    const seconds = video.seconds;
     if (seconds > MAX_VIDEO_SECONDS + 1) {
       setPhase({ kind: "result", result: { status: "too_long" } });
       return;
@@ -380,17 +413,109 @@ export default function ImportScreen() {
   }
 
   if (phase.kind === "result") {
-    // Built in the next group: the "not enough to work with" screens
-    return (
-      <View style={styles.container}>
-        <View style={styles.topBar}>
-          <BackButton onPress={() => setPhase({ kind: "pick" })} />
-        </View>
-        <Text style={[text.body, { color: role.ink, paddingHorizontal: layout.screenGutter }]}>
-          {phase.result.status === "ready" ? phase.result.recipe.title : phase.result.status}
-        </Text>
-      </View>
-    );
+    const outcome = phase.result;
+    const tried = last.current;
+    const backToPick = () => setPhase({ kind: "pick" });
+    const anotherLink = () => {
+      setPaste("");
+      setPhase({ kind: "pick" });
+    };
+    // A failure from the Cookbook card: clear it so the card goes
+    const leaveCardFailure = async () => {
+      if (phase.videoImportId) {
+        const token = await getToken();
+        if (token) await removeVideoImport(token, phase.videoImportId).catch(() => {});
+      }
+    };
+    const tryAgain = () => {
+      if (!tried) return backToPick();
+      if (tried.kind === "paste") return read(tried);
+      if (tried.kind === "photo") return read({ kind: "photo", image: tried.image }, tried.uri);
+      return startVideo(tried);
+    };
+    const linkCard = (title?: string): SourceCardInfo => {
+      const url = tried?.kind === "paste" ? tried.text : "";
+      let host = "";
+      try {
+        host = new URL(/^https?:/i.test(url) ? url : `https://${url}`).hostname.replace(/^www\./, "");
+      } catch {
+        host = "Link";
+      }
+      return { icon: "link", title: title ?? host, detail: shortUrl(url) };
+    };
+    const videoCard: SourceCardInfo = {
+      icon: "video",
+      title: "Saved video",
+      detail: tried?.kind === "video" && tried.seconds > 0 ? videoLength(tried.seconds) : "Your video",
+    };
+    const chooseVideo = { label: "Choose the video", icon: <Video size={20} strokeWidth={1.8} color={role.page} />, onPress: useVideo };
+
+    if (outcome.status === "needs_video") {
+      const tiktok = outcome.platform === "tiktok";
+      return (
+        <NotEnough
+          source={tiktok ? linkCard(outcome.credit ? `${outcome.credit.name} on TikTok` : "TikTok video") : linkCard("Instagram reel")}
+          title={tiktok ? "This one needs the video" : "Instagram needs the video"}
+          body={
+            tiktok
+              ? "The recipe isn't in the caption. Save the video in TikTok, then choose it here."
+              : "Grovr can't open Instagram links. Save the reel in Instagram, then choose it here."
+          }
+          primary={chooseVideo}
+          secondary={{ label: "Try another link", onPress: anotherLink }}
+          onBack={backToPick}
+        />
+      );
+    }
+    if (outcome.status === "too_long") {
+      return (
+        <NotEnough
+          source={videoCard}
+          title="That video is too long"
+          body="Videos can be up to 3 minutes. For a longer one, paste the recipe from the caption or a website instead."
+          primary={{ label: "Choose another video", onPress: async () => { await leaveCardFailure(); await useVideo(); } }}
+          onBack={async () => { await leaveCardFailure(); backToPick(); }}
+        />
+      );
+    }
+    if (outcome.status === "unreachable") {
+      return (
+        <NotEnough
+          source={linkCard()}
+          title="Couldn't reach that site"
+          body="It may be down for a moment. Try again, or paste the recipe as text. This didn't use up an import."
+          primary={{ label: "Try again", onPress: tryAgain }}
+          secondary={{ label: "Try another link", onPress: anotherLink }}
+          onBack={backToPick}
+        />
+      );
+    }
+    if (outcome.status === "not_recipe" || outcome.status === "failed") {
+      const what = !tried || tried.kind === "video" ? "video" : tried.kind === "photo" ? "photo" : looksLikeLink(tried.text) ? "page" : "text";
+      const source: SourceCardInfo =
+        what === "video"
+          ? videoCard
+          : what === "photo"
+            ? { icon: "link", title: "Photo", detail: "From your camera or library" }
+            : what === "page"
+              ? linkCard()
+              : { icon: "link", title: "Pasted text", detail: tried?.kind === "paste" ? tried.text.slice(0, 60) : "" };
+      const failed = outcome.status === "failed";
+      return (
+        <NotEnough
+          source={source}
+          title={failed ? "Something went wrong" : "No recipe found"}
+          body={
+            failed
+              ? `We couldn't read that ${what}. Try again, or paste the recipe as text. This didn't use up an import.`
+              : `We couldn't find a recipe in that ${what}. Try another, or paste the recipe as text. This didn't use up an import.`
+          }
+          primary={{ label: "Try another", onPress: async () => { await leaveCardFailure(); anotherLink(); } }}
+          secondary={tried ? { label: "Try again", onPress: async () => { await leaveCardFailure(); tryAgain(); } } : undefined}
+          onBack={async () => { await leaveCardFailure(); backToPick(); }}
+        />
+      );
+    }
   }
 
   const sources: Array<{ key: string; Icon: typeof Camera; title: string; detail?: string; disabled?: boolean; onPress: () => void }> = [
