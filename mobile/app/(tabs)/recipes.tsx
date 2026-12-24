@@ -4,7 +4,7 @@ import { useRouter, useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ActivityIndicator, FlatList, Pressable, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { GestureHandlerRootView, Swipeable } from "react-native-gesture-handler";
-import { RefreshCw, Search, ThumbsUp, ThumbsDown } from "lucide-react-native";
+import { Download, RefreshCw, Search, ThumbsUp, ThumbsDown } from "lucide-react-native";
 import {
   suggestRecipes,
   getSavedRecipes,
@@ -30,6 +30,9 @@ import { Button } from "../../components/Button";
 import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
 import { RecipeCard } from "../../components/RecipeCard";
 import { LetsCookButton } from "../../components/LetsCookButton";
+import { Toast } from "../../components/Toast";
+import { VideoImportCard } from "../../components/import/VideoImportCard";
+import { takeFlash } from "../../lib/flash";
 
 const FILTERS = ["For you", "Cookbook"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -58,6 +61,7 @@ export default function RecipesScreen() {
   const [filter, setFilter] = useState<Filter>("For you");
   const [cookbookQuery, setCookbookQuery] = useState("");
   const [cookbookTab, setCookbookTab] = useState<"saved" | "cooked">("saved");
+  const [toast, setToast] = useState<string | null>(null);
   const [feedbackMap, setFeedbackMap] = useState<Record<string, "like" | "dislike">>({});
   const [refreshingIndex, setRefreshingIndex] = useState<number | null>(null);
   // Last generate/search failed — show a retry instead of a dead-end "No results"
@@ -91,7 +95,7 @@ export default function RecipesScreen() {
   // Development previews: loading, cookbook, empty cookbook, the dislike sheet
   useEffect(() => {
     if (!preview) return;
-    setFilter(preview === "cookbook" || preview === "empty" ? "Cookbook" : "For you");
+    setFilter(preview === "cookbook" || preview === "empty" || preview === "importing" || preview === "importready" ? "Cookbook" : "For you");
     setDislikeTarget(
       preview === "dislike" && cachedRecipes[0]
         ? { title: cachedRecipes[0].title, ingredients: cachedRecipes[0].ingredients.map((i) => i.name) }
@@ -135,6 +139,13 @@ export default function RecipesScreen() {
         } catch { /* ignore */ }
       }
       if (sessionId) loadSavedAndPantry();
+      // Back from Import with a saved recipe: show it in the cookbook
+      const flash = takeFlash();
+      if (flash) {
+        setFilter("Cookbook");
+        setCookbookTab("saved");
+        setToast(flash.message);
+      }
     }, [sessionId])
   );
 
@@ -374,13 +385,22 @@ export default function RecipesScreen() {
   const showCookbookSearch = tabRecipes.length >= 6;
   const listBottom = { paddingBottom: space[12] + barSpace };
 
-  const empty = (title: string, body: string, action?: { title: string; onPress: () => void }) => (
+  const empty = (title: string, body: string, action?: { title: string; onPress: () => void; secondary?: boolean }) => (
     <View style={[styles.empty, listBottom]}>
       <Text style={[text.heading, { color: role.ink }]}>{title}</Text>
       <Text style={[text.body, { color: role.muted }]}>{body}</Text>
-      {action ? <Button title={action.title} onPress={action.onPress} style={styles.emptyButton} /> : null}
+      {action ? (
+        <Button
+          title={action.title}
+          onPress={action.onPress}
+          variant={action.secondary ? "secondary" : "primary"}
+          icon={action.secondary ? <Download size={20} strokeWidth={1.8} color={role.ink} /> : undefined}
+          style={[styles.emptyButton, action.secondary && styles.emptyImport]}
+        />
+      ) : null}
     </View>
   );
+  const openImport = () => router.push("/import");
 
   return (
     <GestureHandlerRootView style={styles.container}>
@@ -415,14 +435,34 @@ export default function RecipesScreen() {
                 }}
               />
             ))}
+            {/* Pushed to the right of the chips, so the cookbook doesn't move down */}
+            <View style={styles.flex} />
+            <Button
+              title="Import"
+              variant="secondary"
+              compact
+              icon={<Download size={18} strokeWidth={1.8} color={role.ink} />}
+              onPress={openImport}
+            />
           </View>
+          {/* A video being read in the background, or ready to check */}
+          <VideoImportCard
+            preview={
+              preview === "importing"
+                ? { id: 0, status: "reading" }
+                : preview === "importready"
+                  ? { id: 0, status: "ready", credit: null, warnings: [], recipeCount: 1, recipe: { title: "Creamy chili crisp pasta", description: "", cookTime: "", difficulty: "", servings: 2, ingredients: [], instructions: [] } }
+                  : undefined
+            }
+          />
           {searched.length === 0 && !query ? (
-            empty(
-              cookbookTab === "saved" ? "No saved recipes" : "Nothing cooked yet",
-              cookbookTab === "saved"
-                ? "Save recipes from For you or the chat and they'll show up here."
-                : "Recipes you finish in Cook mode, or mark as cooked, show up here."
-            )
+            cookbookTab === "saved"
+              ? empty(
+                  "No saved recipes",
+                  "Save recipes from For you or the chat, or import one from TikTok, a website or a recipe card.",
+                  { title: "Import a recipe", onPress: openImport, secondary: true }
+                )
+              : empty("Nothing cooked yet", "Recipes you finish in Cook mode, or mark as cooked, show up here.")
           ) : (
             <SectionList
               sections={cookbookSections}
@@ -498,6 +538,7 @@ export default function RecipesScreen() {
         ingredients={dislikeTarget?.ingredients}
         onDone={handleDislikeReason}
       />
+      <Toast message={toast ?? ""} visible={!!toast} onDismiss={() => setToast(null)} />
     </GestureHandlerRootView>
   );
 }
@@ -532,7 +573,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[6],
   },
   regenerate: { marginTop: space[6] },
-  chips: { flexDirection: "row", gap: space[2], paddingHorizontal: layout.screenGutter, paddingTop: space[4] },
+  chips: { flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: layout.screenGutter, paddingTop: space[4] },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -550,6 +591,7 @@ const styles = StyleSheet.create({
   noMatch: { paddingTop: space[8], gap: space[2] },
   empty: { flex: 1, justifyContent: "center", paddingHorizontal: layout.screenGutter, gap: space[2] },
   emptyButton: { marginTop: space[4] },
+  emptyImport: { alignSelf: "flex-start" },
   loading: { flex: 1, paddingHorizontal: layout.screenGutter, alignItems: "center", gap: space[6] },
   loadingLogo: { marginTop: LOGO_TOP - HEADER_BOTTOM },
   loadingText: { color: role.ink, textAlign: "center" },

@@ -17,6 +17,8 @@ export const CHAT_PREFIX = "chat:";
 export const COOK_PREFIX = "cook:";
 export const SUGGEST_PREFIX = "suggest:";
 export const DETAILS_PREFIX = "details:";
+export const IMPORT_PREFIX = "import:";
+export const IMPORT_VIDEO_PREFIX = "importvideo:";
 /** Per-minute request counters (per user and per IP) */
 export const BURST_PREFIX = "burst:";
 /** The latest local date each user has sent, so it can't be moved backward */

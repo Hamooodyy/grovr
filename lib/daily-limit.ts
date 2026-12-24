@@ -7,6 +7,8 @@
  * - cook: questions asked during Cook mode, 50/day (more generous so nobody runs out mid-recipe)
  * - suggest: "For you" recipe batches, 40/day
  * - details: step-by-step instructions for a chat recipe, 60/day
+ * - import: recipes imported from a link, pasted text or a photo, 10/day
+ * - importVideo: recipes imported from a saved video, 5/day (separate from import)
  *
  * Per minute, across all AI features: 10 per user and 30 per IP address,
  * so a script (or many fake accounts on one machine) can't burn through
@@ -27,6 +29,8 @@ import {
   COOK_PREFIX,
   DAY_PREFIX,
   DETAILS_PREFIX,
+  IMPORT_PREFIX,
+  IMPORT_VIDEO_PREFIX,
   kvDecr,
   kvGet,
   kvIncr,
@@ -35,7 +39,7 @@ import {
   SUGGEST_PREFIX,
 } from "@/lib/kv";
 
-export type LimitedFeature = "scan" | "chat" | "cook" | "suggest" | "details";
+export type LimitedFeature = "scan" | "chat" | "cook" | "suggest" | "details" | "import" | "importVideo";
 
 const FREE_DAILY_LIMITS: Record<LimitedFeature, number> = {
   scan: 3,
@@ -43,6 +47,8 @@ const FREE_DAILY_LIMITS: Record<LimitedFeature, number> = {
   cook: 50,
   suggest: 40,
   details: 60,
+  import: 10,
+  importVideo: 5,
 };
 
 const KEY_PREFIX: Record<LimitedFeature, string> = {
@@ -51,6 +57,8 @@ const KEY_PREFIX: Record<LimitedFeature, string> = {
   cook: COOK_PREFIX,
   suggest: SUGGEST_PREFIX,
   details: DETAILS_PREFIX,
+  import: IMPORT_PREFIX,
+  importVideo: IMPORT_VIDEO_PREFIX,
 };
 
 /** What the user sees when they've used up a feature for the day. */
@@ -60,6 +68,8 @@ const LIMIT_MESSAGES: Record<LimitedFeature, string> = {
   cook: "You've used today's cooking questions. Your recipe steps are all still here.",
   suggest: "You've seen all of today's recipe ideas. Check back tomorrow for more.",
   details: "You've opened a lot of new recipes today. Steps for new ones will be back tomorrow.",
+  import: "You've reached your daily limit. You can import more recipes tomorrow.",
+  importVideo: "You've reached today's video limit. You can import more videos tomorrow.",
 };
 
 const BURST_PER_USER = 10;

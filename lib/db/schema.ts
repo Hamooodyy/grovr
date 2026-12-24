@@ -156,8 +156,38 @@ export const savedRecipes = pgTable(
       .notNull()
       .defaultNow(),
     cookedAt: timestamp("cooked_at", { withTimezone: true }), // null = in cookbook, not cooked yet
+    // Imported recipes: where it came from ("From @lindsay.cooks on TikTok"); null for photos, text and Grovr's own
+    sourceUrl: text("source_url"),
+    sourceName: text("source_name"),
+    // Imported recipes: conflicts with the household's lists when it was saved. Array<DietWarning>, null = none
+    dietWarnings: jsonb("diet_warnings"),
   },
   (table) => [index("idx_saved_recipes_user").on(table.userId), index("idx_saved_recipes_household").on(table.householdId)]
+);
+
+// ── Recipe imports still being read (videos, in the background) ──
+
+/**
+ * A video import the server is still reading, or has read and is waiting to be checked.
+ * The row goes when the recipe is saved or discarded. One running import per household.
+ */
+export const recipeImports = pgTable(
+  "recipe_imports",
+  {
+    id: serial("id").primaryKey(),
+    householdId: integer("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: "cascade" }),
+    status: text("status").notNull(), // 'reading' | 'ready' | 'failed'
+    result: jsonb("result"), // the recipe, when ready
+    error: text("error"), // a code the app turns into words, when failed
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_recipe_imports_household").on(table.householdId)]
 );
 
 // ── Shopping list ──

@@ -5,7 +5,7 @@
 
 export interface Flash {
   message: string;
-  area?: "fridge" | "pantry" | "spice"; // Kitchen tab to switch to
+  area?: "fridge" | "pantry" | "spice"; // Kitchen tab to switch to (the Cook tab ignores it)
 }
 
 let pending: Flash | null = null;

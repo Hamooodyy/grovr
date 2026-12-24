@@ -152,6 +152,11 @@ function AuthGate() {
           name="kitchen-scan"
           options={{ presentation: "card", gestureEnabled: false }}
         />
+        {/* No swipe-back: a stray swipe mustn't drop a recipe being checked; Discard asks first */}
+        <Stack.Screen
+          name="import"
+          options={{ presentation: "card", gestureEnabled: false }}
+        />
       </Stack>
     </OnboardingContext.Provider>
   );

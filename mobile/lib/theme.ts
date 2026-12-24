@@ -168,6 +168,15 @@ export const layout = {
 
 export const icons = { size: 22, stroke: 1.6, strokeActive: 2 } as const;
 
+// ── Text boxes ──
+// iOS puts a text box's extra line height above the text, so it sits about 3 low.
+// One-line boxes drop the line height (iOS then centers the text); boxes that wrap keep it
+// for even line spacing and take 3 off the top padding and add it to the bottom.
+export const inputFix = {
+  singleLine: { lineHeight: undefined },
+  wrapShift: 3,
+} as const;
+
 // ── Motion, in ms. Skip all of it when useReducedMotion() is true ──
 
 export const motion = {
