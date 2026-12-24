@@ -448,7 +448,7 @@ export default function ImportScreen() {
       title: "Saved video",
       detail: tried?.kind === "video" && tried.seconds > 0 ? videoLength(tried.seconds) : "Your video",
     };
-    const chooseVideo = { label: "Choose the video", icon: <Video size={20} strokeWidth={1.8} color={role.page} />, onPress: useVideo };
+    const chooseVideo = { label: "Upload video", icon: <Video size={20} strokeWidth={1.8} color={role.page} />, onPress: useVideo };
 
     if (outcome.status === "needs_video") {
       const tiktok = outcome.platform === "tiktok";
@@ -458,8 +458,8 @@ export default function ImportScreen() {
           title={tiktok ? "This one needs the video" : "Instagram needs the video"}
           body={
             tiktok
-              ? "The recipe isn't in the caption. Save the video in TikTok, then choose it here."
-              : "Grovr can't open Instagram links. Save the reel in Instagram, then choose it here."
+              ? "The recipe isn't in the caption. Save the video in TikTok, then upload it here."
+              : "Grovr can't open Instagram links. Save the reel in Instagram, then upload it here."
           }
           primary={chooseVideo}
           secondary={{ label: "Try another link", onPress: anotherLink }}
