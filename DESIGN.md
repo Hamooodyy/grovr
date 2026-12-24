@@ -133,6 +133,7 @@ Movement has to tell people something. Use the `motion` values in the theme, and
 | Recipe cards appearing | The tally fills, 50 ms a stroke | Shows how close you already are |
 | Every button | Presses 2 down in 90 ms, with a light haptic | Confirms the touch at once |
 | My list | Box fills, then the line draws through | A small reward that keeps people going |
+| Tab bar and in-screen tabs | The selected marker (tab bar) or underline (tabs) slides to the new tab in 220 ms; the underline takes the new tab's width. The content switches at once | Shows where you went |
 | Cook mode steps | Slide in the direction of travel, 280 ms | You know which way you went without reading |
 | Cook mode done | Logo starts centered and fills, slides left at 1.3 s, green check pops at 1.8 s and draws itself at 2.1 s, then goes Home at 4.2 s | A clear, happy ending |
 | Chat opening | Shelves fill once, then the bubble and tiles rise | Grovr feels present |
@@ -175,7 +176,7 @@ if (doneMessage) {
 
 **Launch.** The logo is 220, centered. Set `LOGO_SIZE` in `BrandedLoader` to 220 and `imageWidth` for `expo-splash-screen` in `app.json` to 220 as well, or the logo will jump when the app takes over. (The splash change needs a new native build, not just a reload.) Keep `BrandedLoader`'s first 600 ms still, then switch to `<GrovrLogo size={220} animate="loop" />` in place of the pulse.
 
-Keep still: scrolling lists, tab switches, forms, and anything decorative.
+Keep still: scrolling lists, the content of a tab switch, forms, and anything decorative.
 
 ## 5. Components
 
@@ -227,7 +228,7 @@ Ingredient rows put the quantity in a 72-wide column on the **left**, as a cookb
 Selected tiles and chips are solid green with cream text. Unselected ones are paper with an outline. Removable chips are sand with an X.
 
 ### Tabs
-Words on a hairline, with a 2-point ink underline on the selected one. This is the only tab style. If a tab needs a second level, put chips under it, as in Cookbook.
+Words on a hairline, with a 2-point ink underline on the selected one that slides between tabs. This is the only tab style. If a tab needs a second level, put chips under it, as in Cookbook.
 
 ### Input
 52 tall, paper fill, outline border, 12 corners, 16 padding. The label sits above in `smallStrong`; a placeholder is an example, never the label. Focused: green border. Error: clay `small` text 8 below.

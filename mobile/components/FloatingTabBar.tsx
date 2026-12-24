@@ -6,11 +6,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import type { BottomTabBarProps } from "expo-router/tabs";
-import { role, shadows } from "../lib/theme";
+import { motion, role, shadows } from "../lib/theme";
 
 export const PILL_HEIGHT = 68;
 const MARKER_WIDTH = 28;
-const SLIDE = { duration: 220 };
+const SLIDE = { duration: motion.slide };
 
 /** Floating pill tab bar. A green marker on the bottom edge slides to the selected tab; tabs with their own button (Cook) don't get one. */
 export function FloatingTabBar({

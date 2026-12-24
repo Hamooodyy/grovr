@@ -172,6 +172,7 @@ export const icons = { size: 22, stroke: 1.6, strokeActive: 2 } as const;
 
 export const motion = {
   press: 90,
+  slide: 220, // tab bar marker and in-screen tab underline
   tallyStroke: 50, // stagger
   shelfItem: 140, // stagger, logo loader
   check: 120,
