@@ -83,7 +83,7 @@ All built from components that already exist. Nothing new in the theme.
 
 **Source card.** On the "not enough" screens, a paper card 280 wide with a 40 sand circle (`Link` or `Video` icon), the source on two lines (handle or site over the address, or "Saved video" over its length), each cut with an ellipsis. It stands where the photo stands on `ScanError`, so those screens are centered like it.
 
-**Review screen.** Heading "Check the recipe", the credit line under it when there is one, then fields: Title (title size), Description, and Time, Level and Servings side by side. Then "Ingredients (8)" and "Method (4)" as rows that open edit sheets, each list followed by a secondary "Add ingredient" or "Add step". The close button top left is `X` with the label "Discard". Footer: Save to cookbook (primary), Discard (quiet).
+**Review screen.** Heading "Check the recipe", the credit line under it when there is one, then fields: Title and Description (both body size, like every other field; changed after the design), and Time, Level and Servings side by side. Then "Ingredients (8)" and "Method (4)" as rows that open edit sheets, each list followed by a secondary "Add ingredient" or "Add step". The close button top left is `X` with the label "Discard". Footer: Save to cookbook (primary), Discard (quiet).
 
 **Ingredient rows.** Amount in muted `small` (72 wide), name in `label`, chevron. 52 tall.
 

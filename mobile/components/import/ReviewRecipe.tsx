@@ -114,7 +114,7 @@ export function ReviewRecipe({ recipe: start, credit, warnings, recipeCount, sav
               onChangeText={(v) => set("title", v)}
               multiline
               accessibilityLabel="Title"
-              style={[text.title, styles.box, styles.titleBox]}
+              style={[text.body, styles.box]}
             />
           </View>
           <View style={styles.field}>
@@ -280,7 +280,6 @@ const styles = StyleSheet.create({
     backgroundColor: role.paper,
     color: role.ink,
   },
-  titleBox: { paddingTop: space[3] },
   trio: { flexDirection: "row", gap: space[2] },
   trioField: { flex: 1, gap: 6 },
   small: { height: 48, paddingVertical: 0, paddingHorizontal: space[3] },
