@@ -125,28 +125,54 @@ async function safeFetch(start: URL, accept: string): Promise<{ url: URL; body: 
 
 // ── TikTok ──
 
-/** The caption and creator of a public TikTok, from TikTok's oEmbed lookup. */
+/** The caption and creator from a TikTok video page's own data (what link previews use), or null */
+function tiktokPageCaption(html: string): { caption: string; handle: string | null } | null {
+  const m = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try {
+    const data = JSON.parse(m[1]);
+    const item = data?.__DEFAULT_SCOPE__?.["webapp.video-detail"]?.itemInfo?.itemStruct;
+    if (!item || typeof item.desc !== "string") return null;
+    const handle = typeof item.author?.uniqueId === "string" && item.author.uniqueId ? `@${item.author.uniqueId}` : null;
+    return { caption: item.desc.trim(), handle };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The caption and creator of a public TikTok. Reads the video page the person pasted (short links
+ * are followed there); TikTok's oEmbed lookup is a backup, though since Dec 2026 it no longer
+ * returns the caption.
+ */
 async function readTikTok(url: URL): Promise<ReadLink> {
-  // Short links (vm.tiktok.com/...) lead to the full video address; oEmbed wants that one
-  let videoUrl = url;
-  if (!/\/(video|photo)\/\d+/.test(url.pathname)) {
+  let page: { url: URL; body: string } | null = null;
+  try {
+    page = await safeFetch(url, "text/html");
+  } catch {
+    /* try the lookup below */
+  }
+  const videoUrl = page?.url ?? url;
+  const creditUrl = `${videoUrl.origin}${videoUrl.pathname}`; // without the share tracking (?_r, ?_t)
+
+  let found = page ? tiktokPageCaption(page.body) : null;
+  if (!found) {
     try {
-      videoUrl = (await safeFetch(url, "text/html")).url;
+      const lookupUrl = new URL("https://www.tiktok.com/oembed");
+      lookupUrl.searchParams.set("url", creditUrl);
+      const data = JSON.parse((await safeFetch(lookupUrl, "application/json")).body) as Record<string, unknown>;
+      const caption = typeof data.title === "string" ? data.title.trim() : "";
+      const id = typeof data.author_unique_id === "string" && data.author_unique_id ? `@${data.author_unique_id}` : null;
+      if (caption || id) found = { caption, handle: id };
     } catch {
-      return { status: "unreachable" };
+      if (!page) return { status: "unreachable" };
     }
   }
-  const lookupUrl = new URL("https://www.tiktok.com/oembed");
-  lookupUrl.searchParams.set("url", videoUrl.toString());
-  let data: { title?: unknown; author_unique_id?: unknown; author_name?: unknown };
-  try {
-    data = JSON.parse((await safeFetch(lookupUrl, "application/json")).body);
-  } catch {
-    return { status: "unreachable" };
-  }
-  const handle = typeof data.author_unique_id === "string" && data.author_unique_id ? `@${data.author_unique_id}` : typeof data.author_name === "string" ? data.author_name : "TikTok";
-  const credit = { url: `${videoUrl.origin}${videoUrl.pathname}`, name: handle };
-  const caption = typeof data.title === "string" ? data.title.trim() : "";
+
+  // The handle is also in the address: tiktok.com/@name/video/123
+  const handle = found?.handle ?? videoUrl.pathname.match(/\/(@[\w.]+)\//)?.[1] ?? "TikTok";
+  const credit = { url: creditUrl, name: handle };
+  const caption = found?.caption ?? "";
   if (caption.length < MIN_CAPTION_CHARS) return { status: "needs_video", platform: "tiktok", credit };
   return { status: "read", text: caption, source: "caption", credit };
 }
