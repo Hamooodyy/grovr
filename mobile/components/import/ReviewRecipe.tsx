@@ -2,7 +2,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { ChevronRight, Plus, X } from "lucide-react-native";
 import type { DietWarning, ImportCredit, ImportedIngredient, ImportedRecipe } from "../../lib/api";
-import { icons, layout, radii, role, space, text } from "../../lib/theme";
+import { icons, inputFix, layout, radii, role, space, text } from "../../lib/theme";
 import { Button } from "../Button";
 import { ConfirmSheet, type ConfirmRequest } from "../ConfirmSheet";
 import { amountText } from "./amounts";
@@ -271,8 +271,10 @@ const styles = StyleSheet.create({
   warning: { marginTop: space[4] },
   fields: { gap: 20, marginTop: space[6] },
   field: { gap: space[2] },
+  // Title and Description wrap; see inputFix
   box: {
-    paddingVertical: space[3],
+    paddingTop: space[3] - inputFix.wrapShift,
+    paddingBottom: space[3] + inputFix.wrapShift,
     paddingHorizontal: space[4],
     borderWidth: 1,
     borderColor: role.outline,
@@ -282,7 +284,7 @@ const styles = StyleSheet.create({
   },
   trio: { flexDirection: "row", gap: space[2] },
   trioField: { flex: 1, gap: 6 },
-  small: { height: 48, paddingVertical: 0, paddingHorizontal: space[3] },
+  small: { ...inputFix.singleLine, height: 48, paddingTop: 0, paddingBottom: 0, paddingHorizontal: space[3] },
   invalid: { borderColor: role.clay },
   sectionTitle: { color: role.ink, marginTop: 40, marginBottom: space[3] },
   estimatedNote: { backgroundColor: role.sand, borderRadius: radii.control, paddingVertical: space[3], paddingHorizontal: space[4], marginBottom: space[2] },

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle } from "react-native";
-import { radii, role, space, text } from "../lib/theme";
+import { inputFix, radii, role, space, text } from "../lib/theme";
 
 interface FieldProps extends Omit<TextInputProps, "style"> {
   /** Sits above the box. A placeholder is only ever an example, never the label */
@@ -34,7 +34,7 @@ export function Field({ label, error, helper, hideLabel, inputStyle, onFocus, on
           setFocused(false);
           onBlur?.(e);
         }}
-        style={[styles.input, inputStyle, focused && styles.focused, !!error && styles.errorBox]}
+        style={[styles.input, !input.multiline && inputFix.singleLine, inputStyle, focused && styles.focused, !!error && styles.errorBox]}
       />
       {error ? (
         <Text style={[text.small, styles.error]} accessibilityLiveRegion="polite">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { inputFix } from "../../lib/theme";
 import { Button } from "../Button";
 import { Field } from "../Field";
 import { Sheet } from "../Sheet";
@@ -45,6 +46,6 @@ export function StepSheet({ visible, number, initial, onSave, onRemove, onCancel
 }
 
 const styles = StyleSheet.create({
-  field: { height: undefined, minHeight: 120, textAlignVertical: "top", paddingTop: 14, paddingBottom: 14 },
+  field: { height: undefined, minHeight: 120, textAlignVertical: "top", paddingTop: 14 - inputFix.wrapShift, paddingBottom: 14 + inputFix.wrapShift },
   actions: { gap: 10, marginTop: 20 },
 });

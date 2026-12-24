@@ -7,7 +7,7 @@ import { ApiError, getImportQuota, importRecipe, saveImportedRecipe, type Import
 import { setFlash } from "../lib/flash";
 import { ReviewRecipe } from "../components/import/ReviewRecipe";
 import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
-import { icons, layout, radii, role, space, text } from "../lib/theme";
+import { icons, inputFix, layout, radii, role, space, text } from "../lib/theme";
 import { usePreview } from "../lib/dev-preview";
 import { BackButton } from "../components/BackButton";
 import { Button } from "../components/Button";
@@ -248,14 +248,14 @@ export default function ImportScreen() {
     );
   }
 
-  const sources: Array<{ key: string; Icon: typeof Camera; title: string; detail: string; disabled?: boolean; onPress: () => void }> = [
-    { key: "camera", Icon: Camera, title: "Take a photo", detail: "A cookbook page or recipe card", disabled: outOfImports, onPress: () => usePhoto("camera") },
-    { key: "library", Icon: ImageIcon, title: "Choose a photo", detail: "A screenshot works too", disabled: outOfImports, onPress: () => usePhoto("library") },
+  const sources: Array<{ key: string; Icon: typeof Camera; title: string; detail?: string; disabled?: boolean; onPress: () => void }> = [
+    { key: "camera", Icon: Camera, title: "Take a photo", disabled: outOfImports, onPress: () => usePhoto("camera") },
+    { key: "library", Icon: ImageIcon, title: "Choose a photo", disabled: outOfImports, onPress: () => usePhoto("library") },
     {
       key: "video",
       Icon: Video,
       title: "Choose a video",
-      detail: outOfVideos ? "You've reached today's video limit" : "Save it from TikTok or Instagram first. Up to 3 minutes.",
+      detail: outOfVideos ? "You've reached today's video limit" : "Import a TikTok or Instagram recipe. 3\u2011minute limit.",
       disabled: outOfVideos,
       onPress: () => {
         /* Videos come in a later group */
@@ -327,13 +327,13 @@ export default function ImportScreen() {
               disabled={disabled}
               accessibilityRole="button"
               accessibilityState={{ disabled: !!disabled }}
-              accessibilityLabel={`${title}. ${detail}`}
+              accessibilityLabel={detail ? `${title}. ${detail}` : title}
               style={({ pressed }) => [styles.source, pressed && { backgroundColor: role.sand }, disabled && styles.disabled]}
             >
               <Icon size={24} strokeWidth={icons.stroke} color={role.green} />
               <View style={styles.sourceWords}>
                 <Text style={[text.strong, { color: role.ink }]}>{title}</Text>
-                <Text style={[text.small, { color: role.muted }]}>{detail}</Text>
+                {detail ? <Text style={[text.small, { color: role.muted }]}>{detail}</Text> : null}
               </View>
               <ChevronRight size={20} strokeWidth={1.8} color={role.muted} />
             </Pressable>
@@ -367,7 +367,8 @@ const styles = StyleSheet.create({
   label: { color: role.ink, marginBottom: space[2] },
   pasteBox: {
     minHeight: 120,
-    paddingVertical: 14,
+    paddingTop: 14 - inputFix.wrapShift, // the box wraps; see inputFix
+    paddingBottom: 14,
     paddingHorizontal: space[4],
     borderWidth: 1,
     borderColor: role.outline,
