@@ -23,6 +23,9 @@ import { Toast } from "../components/Toast";
 import { PantryEditSheet } from "../components/PantryEditSheet";
 import { requestCook } from "../lib/cook-session";
 import { SAMPLE_RECIPE, usePreview } from "../lib/dev-preview";
+import { CreditLine } from "../components/import/CreditLine";
+import { DietWarningBox } from "../components/import/DietWarningBox";
+import type { SavedRecipeResponse } from "../lib/api";
 
 
 function parseRecipe(raw: string | undefined): RecipeResponse | null {
@@ -114,6 +117,9 @@ export default function RecipeDetailScreen() {
     }
     loadPantry();
   }, [baseRecipe]);
+
+  // Saved imports carry these; every other recipe has none
+  const imported = (recipe ?? {}) as Partial<Pick<SavedRecipeResponse, "sourceUrl" | "sourceName" | "dietWarnings">>;
 
   if (!recipe) {
     return (
@@ -239,6 +245,9 @@ export default function RecipeDetailScreen() {
             {recipe.title}
           </Text>
           {recipe.description ? <Text style={[text.body, { color: role.muted }]}>{recipe.description}</Text> : null}
+          {/* Imported recipes: where it came from, and any conflict with the household's lists when saved */}
+          {imported.sourceUrl && imported.sourceName ? <CreditLine name={imported.sourceName} url={imported.sourceUrl} /> : null}
+          {imported.dietWarnings?.length ? <DietWarningBox warnings={imported.dietWarnings} style={styles.dietWarning} /> : null}
         </View>
 
         {/* Facts */}
@@ -371,6 +380,7 @@ const styles = StyleSheet.create({
   header: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter },
   scroll: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter, paddingBottom: space[6] },
   titleBlock: { gap: 10, marginTop: space[6] },
+  dietWarning: { marginTop: space[2] },
   facts: {
     flexDirection: "row",
     gap: space[4],
