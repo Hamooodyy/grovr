@@ -266,8 +266,12 @@ export default function ImportScreen() {
     if (outOfVideos) return;
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["videos"],
-      // A smaller copy uploads faster and is plenty to hear the voiceover and read on-screen text
-      videoExportPreset: ImagePicker.VideoExportPreset.H264_960x540,
+      // Hand over the file as it is, so the loading screen shows at once. Shrinking or converting it
+      // here stalls the picker for seconds; the server reads any format with ffmpeg.
+      videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      // Passthrough skips the automatic iCloud download, so ask for it
+      shouldDownloadFromNetwork: true,
     });
     if (picked.canceled || picked.assets.length === 0) return;
     const asset = picked.assets[0];
