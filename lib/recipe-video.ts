@@ -7,6 +7,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -112,16 +113,25 @@ export async function deleteVideo(householdId: number, importId: number): Promis
   }
 }
 
+/**
+ * Where the ffmpeg binary is. ffmpeg-static's own answer, if that file exists; otherwise the copy
+ * shipped with the function (next.config's outputFileTracingIncludes), relative to where it runs.
+ */
+function ffmpegBinary(): string {
+  const candidates = [ffmpegPath, join(process.cwd(), "node_modules", "ffmpeg-static", "ffmpeg")];
+  const found = candidates.find((p): p is string => !!p && existsSync(p));
+  if (!found) throw new Error(`ffmpeg isn't available (looked in ${candidates.filter(Boolean).join(", ")})`);
+  return found;
+}
+
 async function ffmpeg(args: string[]): Promise<void> {
-  if (!ffmpegPath) throw new Error("ffmpeg isn't available");
-  await run(ffmpegPath, ["-hide_banner", "-loglevel", "error", ...args], { timeout: 60_000 });
+  await run(ffmpegBinary(), ["-hide_banner", "-loglevel", "error", ...args], { timeout: 60_000 });
 }
 
 /** Length in seconds, read from ffmpeg's own report (there's no ffprobe in ffmpeg-static) */
 async function durationSeconds(video: string): Promise<number | null> {
-  if (!ffmpegPath) return null;
   try {
-    await run(ffmpegPath, ["-hide_banner", "-i", video], { timeout: 20_000 });
+    await run(ffmpegBinary(), ["-hide_banner", "-i", video], { timeout: 20_000 });
   } catch (err) {
     // ffmpeg exits with an error when given no output, but prints the duration first
     const m = String((err as { stderr?: string }).stderr ?? "").match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/);
