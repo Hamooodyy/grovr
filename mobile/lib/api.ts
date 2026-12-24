@@ -309,6 +309,86 @@ export interface SavedRecipeResponse extends RecipeResponse {
   id: number;
   createdAt: string;
   cookedAt: string | null;
+  /** Imported recipes: where it came from (none for photos and pasted text) */
+  sourceUrl?: string | null;
+  sourceName?: string | null;
+  /** Imported recipes: conflicts with the household's lists when it was saved */
+  dietWarnings?: DietWarning[] | null;
+}
+
+// ── Recipe import ──
+
+export interface DietWarning {
+  ingredient: string;
+  /** The household's entry it breaks, as they wrote it ("Shellfish", "Vegetarian") */
+  label: string;
+  list: "never-eat" | "restriction";
+}
+
+export interface ImportedIngredient {
+  name: string;
+  quantity: string;
+  unit: string;
+  /** Guessed (common with videos): marked for checking on the review screen, dropped on save */
+  estimated: boolean;
+}
+
+export interface ImportedRecipe extends Omit<RecipeResponse, "ingredients"> {
+  ingredients: ImportedIngredient[];
+}
+
+export interface ImportCredit {
+  url: string;
+  name: string;
+}
+
+export type ImportResult =
+  | { status: "ready"; recipe: ImportedRecipe; credit: ImportCredit | null; warnings: DietWarning[]; recipeCount: number; remaining: number | null }
+  | { status: "needs_video"; platform: "tiktok" | "instagram"; credit: ImportCredit | null }
+  | { status: "not_recipe" }
+  | { status: "unreachable" };
+
+export interface ImportQuota {
+  import: ScanQuota;
+  importVideo: ScanQuota;
+}
+
+export async function getImportQuota(token: string): Promise<ImportQuota> {
+  return apiFetch(`/api/recipes/import?localDate=${localDateString()}`, token);
+}
+
+/**
+ * Reads a pasted link or recipe text, or a photo (base64 JPEG), into a recipe to check.
+ * Nothing is saved. Throws ApiError with code "limit_reached", "too_fast" or "import_failed".
+ */
+export async function importRecipe(
+  token: string,
+  input: { kind: "paste"; text: string } | { kind: "photo"; image: string }
+): Promise<ImportResult> {
+  const body = input.kind === "photo" ? { ...input, imageType: "image/jpeg" } : input;
+  return apiFetch("/api/recipes/import", token, {
+    method: "POST",
+    body: JSON.stringify({ ...body, localDate: localDateString() }),
+  });
+}
+
+/** Saves a checked import. The server works out the diet warnings from the recipe as saved. */
+export async function saveImportedRecipe(
+  token: string,
+  recipe: ImportedRecipe,
+  credit: ImportCredit | null
+): Promise<{ recipe: SavedRecipeResponse }> {
+  return apiFetch("/api/recipes/save", token, {
+    method: "POST",
+    body: JSON.stringify({
+      ...recipe,
+      // The estimated mark is only for checking; it isn't kept
+      ingredients: recipe.ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit, inPantry: false })),
+      imported: true,
+      sourceUrl: credit?.url ?? null,
+      sourceName: credit?.name ?? null,
+    }),
+  });
 }
 
 export async function suggestRecipes(
