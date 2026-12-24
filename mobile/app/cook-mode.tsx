@@ -6,7 +6,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { useKeepAwake } from "expo-keep-awake";
 import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { Check, Meh, MessageCircle, Minus, Plus, ThumbsDown, ThumbsUp, Timer, X, type LucideIcon } from "lucide-react-native";
+import { Check, Meh, Minus, Plus, Sparkles, ThumbsDown, ThumbsUp, Timer, X, type LucideIcon } from "lucide-react-native";
 import {
   ApiError,
   addPantryItemsBulk,
@@ -490,7 +490,7 @@ export default function CookModeScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [styles.askBox, pressed && { backgroundColor: role.green }]}
           >
-            <MessageCircle size={20} strokeWidth={1.6} color={role.mist} />
+            <Sparkles size={20} strokeWidth={1.6} color={role.mist} />
             <Text style={[text.body, { color: role.mist }]}>Ask about this step</Text>
           </Pressable>
           <View style={styles.navRow}>
