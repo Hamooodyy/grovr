@@ -119,7 +119,7 @@ export default function RecipeDetailScreen() {
   }, [baseRecipe]);
 
   // Saved imports carry these; every other recipe has none
-  const imported = (recipe ?? {}) as Partial<Pick<SavedRecipeResponse, "sourceUrl" | "sourceName" | "dietWarnings">>;
+  const imported = (recipe ?? {}) as Partial<Pick<SavedRecipeResponse, "sourceUrl" | "sourceName" | "dietWarnings" | "importedBy">>;
 
   if (!recipe) {
     return (
@@ -247,6 +247,11 @@ export default function RecipeDetailScreen() {
           {recipe.description ? <Text style={[text.body, { color: role.muted }]}>{recipe.description}</Text> : null}
           {/* Imported recipes: where it came from, and any conflict with the household's lists when saved */}
           {imported.sourceUrl && imported.sourceName ? <CreditLine name={imported.sourceName} url={imported.sourceUrl} /> : null}
+          {imported.importedBy ? (
+            <Text style={[text.small, { color: role.muted }]}>
+              Imported by {imported.importedBy.you ? "you" : imported.importedBy.name}
+            </Text>
+          ) : null}
           {imported.dietWarnings?.length ? <DietWarningBox warnings={imported.dietWarnings} style={styles.dietWarning} /> : null}
         </View>
 

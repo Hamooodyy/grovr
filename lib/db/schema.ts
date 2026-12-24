@@ -161,6 +161,8 @@ export const savedRecipes = pgTable(
     sourceName: text("source_name"),
     // Imported recipes: conflicts with the household's lists when it was saved. Array<DietWarning>, null = none
     dietWarnings: jsonb("diet_warnings"),
+    // Saved from the import screen (photos and pasted text have no source), so it can say who imported it
+    imported: boolean("imported").notNull().default(false),
   },
   (table) => [index("idx_saved_recipes_user").on(table.userId), index("idx_saved_recipes_household").on(table.householdId)]
 );

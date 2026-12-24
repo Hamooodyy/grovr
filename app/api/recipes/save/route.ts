@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireHousehold } from "@/lib/households";
+import { firstName, requireHousehold } from "@/lib/households";
 import { db } from "@/lib/db";
-import { savedRecipes } from "@/lib/db/schema";
+import { householdMembers, savedRecipes, userProfiles } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { id, readBody, recipeIngredient, recipeTitle } from "@/lib/validate";
@@ -33,13 +33,23 @@ const IdBody = z.object({ id });
 export async function GET() {
   const ctx = await requireHousehold();
   if ("response" in ctx) return ctx.response;
-  const { householdId } = ctx;
+  const { profile, householdId } = ctx;
 
+  const [recipes, members] = await Promise.all([
+    db.select().from(savedRecipes).where(eq(savedRecipes.householdId, householdId)),
+    db
+      .select({ id: userProfiles.id, name: userProfiles.displayName, email: userProfiles.email })
+      .from(householdMembers)
+      .innerJoin(userProfiles, eq(userProfiles.id, householdMembers.profileId))
+      .where(eq(householdMembers.householdId, householdId)),
+  ]);
 
-  const recipes = await db
-    .select()
-    .from(savedRecipes)
-    .where(eq(savedRecipes.householdId, householdId));
+  // "Imported by Sam": only worth saying when more than one person shares the cookbook
+  const names = new Map(members.map((m) => [m.id, firstName(m.name, m.email)]));
+  const importedBy = (r: (typeof recipes)[number]) => {
+    if (!r.imported || members.length < 2) return null;
+    return { name: names.get(r.userId) ?? "Someone", you: r.userId === profile.id };
+  };
 
   return NextResponse.json({
     recipes: recipes.map((r) => ({
@@ -56,6 +66,7 @@ export async function GET() {
       sourceUrl: r.sourceUrl,
       sourceName: r.sourceName,
       dietWarnings: r.dietWarnings,
+      importedBy: importedBy(r),
     })),
   });
 }
@@ -92,6 +103,7 @@ export async function POST(request: Request) {
       sourceUrl: body.imported ? (body.sourceUrl ?? null) : null,
       sourceName: body.imported ? (body.sourceName ?? null) : null,
       dietWarnings: warnings.length > 0 ? warnings : null,
+      imported: body.imported === true,
     })
     .returning();
 

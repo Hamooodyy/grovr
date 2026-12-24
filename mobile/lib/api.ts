@@ -314,6 +314,8 @@ export interface SavedRecipeResponse extends RecipeResponse {
   sourceName?: string | null;
   /** Imported recipes: conflicts with the household's lists when it was saved */
   dietWarnings?: DietWarning[] | null;
+  /** Imported recipes in a shared household: who imported it (null when it's just you, or not imported) */
+  importedBy?: { name: string; you: boolean } | null;
 }
 
 // ── Recipe import ──
