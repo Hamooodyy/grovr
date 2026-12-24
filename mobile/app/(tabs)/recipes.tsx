@@ -31,6 +31,7 @@ import { DislikeReasonSheet } from "../../components/DislikeReasonSheet";
 import { RecipeCard } from "../../components/RecipeCard";
 import { LetsCookButton } from "../../components/LetsCookButton";
 import { Toast } from "../../components/Toast";
+import { VideoImportCard } from "../../components/import/VideoImportCard";
 import { takeFlash } from "../../lib/flash";
 
 const FILTERS = ["For you", "Cookbook"] as const;
@@ -94,7 +95,7 @@ export default function RecipesScreen() {
   // Development previews: loading, cookbook, empty cookbook, the dislike sheet
   useEffect(() => {
     if (!preview) return;
-    setFilter(preview === "cookbook" || preview === "empty" ? "Cookbook" : "For you");
+    setFilter(preview === "cookbook" || preview === "empty" || preview === "importing" || preview === "importready" ? "Cookbook" : "For you");
     setDislikeTarget(
       preview === "dislike" && cachedRecipes[0]
         ? { title: cachedRecipes[0].title, ingredients: cachedRecipes[0].ingredients.map((i) => i.name) }
@@ -444,6 +445,16 @@ export default function RecipesScreen() {
               onPress={openImport}
             />
           </View>
+          {/* A video being read in the background, or ready to check */}
+          <VideoImportCard
+            preview={
+              preview === "importing"
+                ? { id: 0, status: "reading" }
+                : preview === "importready"
+                  ? { id: 0, status: "ready", credit: null, warnings: [], recipeCount: 1, recipe: { title: "Creamy chili crisp pasta", description: "", cookTime: "", difficulty: "", servings: 2, ingredients: [], instructions: [] } }
+                  : undefined
+            }
+          />
           {searched.length === 0 && !query ? (
             cookbookTab === "saved"
               ? empty(

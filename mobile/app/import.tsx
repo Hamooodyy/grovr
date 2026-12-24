@@ -1,9 +1,24 @@
 import { useAuth } from "@clerk/expo";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Camera, ClipboardPaste, Image as ImageIcon, Video, X, ChevronRight } from "lucide-react-native";
-import { ApiError, getImportQuota, importRecipe, saveImportedRecipe, type ImportedRecipe, type ImportQuota, type ImportResult } from "../lib/api";
+import {
+  ApiError,
+  getImportQuota,
+  getVideoImport,
+  importRecipe,
+  readVideoImport,
+  removeVideoImport,
+  saveImportedRecipe,
+  startVideoImport,
+  uploadVideo,
+  type ImportedRecipe,
+  type ImportQuota,
+  type ImportResult,
+  type VideoImport,
+} from "../lib/api";
 import { setFlash } from "../lib/flash";
 import { ReviewRecipe } from "../components/import/ReviewRecipe";
 import { pickPhoto, preparePhoto, type PhotoSource } from "../lib/scan-photo";
@@ -35,10 +50,25 @@ try {
 /** Pasted text this short that isn't a link can't hold a recipe */
 const MIN_TEXT_CHARS = 20;
 
+/** Up to 3 minutes; checked on the phone first so nothing is uploaded for nothing */
+const MAX_VIDEO_SECONDS = 180;
+/** How often "Watching the video" checks whether the recipe is ready */
+const POLL_MS = 3000;
+
+/** What a read can end in: the server's answers, plus video failures */
+type Outcome = ImportResult | { status: "too_long" } | { status: "failed" };
+
 type Phase =
   | { kind: "pick" }
   | { kind: "reading"; photoUri?: string }
-  | { kind: "result"; result: ImportResult };
+  | { kind: "watching"; importId: number | null } // null while the video uploads
+  | { kind: "result"; result: Outcome; videoImportId?: number };
+
+/** A video import as the screens see it */
+function videoOutcome(v: Extract<VideoImport, { status: "ready" | "failed" }>): Outcome {
+  if (v.status === "ready") return { status: "ready", recipe: v.recipe, credit: null, warnings: v.warnings, recipeCount: v.recipeCount, remaining: null };
+  return v.error === "not_recipe" ? { status: "not_recipe" } : v.error === "too_long" ? { status: "too_long" } : { status: "failed" };
+}
 
 // Development previews only: the review states in the design
 const SAMPLE_PASTA: ImportResult = {
@@ -96,6 +126,7 @@ const SAMPLE_SHRIMP: ImportResult = {
 
 function previewPhase(preview: string | undefined): Phase {
   if (preview === "reading") return { kind: "reading" };
+  if (preview === "watching") return { kind: "watching", importId: null };
   if (preview === "review") return { kind: "result", result: SAMPLE_PASTA };
   if (preview === "warning") return { kind: "result", result: SAMPLE_SHRIMP };
   return { kind: "pick" };
@@ -120,6 +151,37 @@ export default function ImportScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const run = useRef(0); // a read the person backed out of is ignored
+  // Opened from the Cookbook card ("Check it"): show that video import's recipe
+  const { importId: cardImport } = useLocalSearchParams<{ importId?: string }>();
+
+  useEffect(() => {
+    const id = Number(cardImport);
+    if (!cardImport || !Number.isInteger(id) || preview) return;
+    setPhase({ kind: "watching", importId: id });
+  }, [cardImport, preview]);
+
+  // Watching: check back until the recipe is ready or the read failed
+  const watchingId = phase.kind === "watching" ? phase.importId : null;
+  useEffect(() => {
+    if (watchingId === null) return;
+    let stopped = false;
+    async function check() {
+      try {
+        const token = await getToken();
+        const v = token ? await getVideoImport(token) : null;
+        if (stopped || !v || v.id !== watchingId) return;
+        if (v.status !== "reading") setPhase({ kind: "result", result: videoOutcome(v), videoImportId: v.id });
+      } catch {
+        /* try again on the next tick */
+      }
+    }
+    check();
+    const timer = setInterval(check, POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [watchingId, getToken]);
 
   useEffect(() => {
     if (preview) return;
@@ -173,6 +235,46 @@ export default function ImportScreen() {
     }
   }
 
+  async function useVideo() {
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["videos"],
+      // A smaller copy uploads faster and is plenty to hear the voiceover and read on-screen text
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_960x540,
+    });
+    if (picked.canceled || picked.assets.length === 0) return;
+    const video = picked.assets[0];
+    const seconds = (video.duration ?? 0) / 1000;
+    if (seconds > MAX_VIDEO_SECONDS + 1) {
+      setPhase({ kind: "result", result: { status: "too_long" } });
+      return;
+    }
+
+    const mine = ++run.current;
+    setError(null);
+    setPhase({ kind: "watching", importId: null });
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Not signed in");
+      const contentType = video.mimeType?.startsWith("video/") ? video.mimeType : "video/mp4";
+      const started = await startVideoImport(token, { durationSeconds: seconds, contentType });
+      if (quota?.importVideo.remaining != null) {
+        setQuota({ ...quota, importVideo: { ...quota.importVideo, remaining: Math.max(0, quota.importVideo.remaining - 1) } });
+      }
+      await uploadVideo(started.uploadUrl, started.uploadHeaders, video.uri);
+      await readVideoImport(token, started.importId);
+      if (mine === run.current) setPhase({ kind: "watching", importId: started.importId });
+    } catch (err) {
+      if (mine !== run.current) return;
+      if (err instanceof ApiError && err.code === "too_long") return setPhase({ kind: "result", result: { status: "too_long" } });
+      setPhase({ kind: "pick" });
+      if (err instanceof ApiError && err.code === "limit_reached" && quota) {
+        setQuota({ ...quota, importVideo: { ...quota.importVideo, remaining: 0 } });
+      } else {
+        setError(err instanceof ApiError && err.serverMessage ? err.serverMessage : "We couldn't upload that video. Please try again.");
+      }
+    }
+  }
+
   async function pasteFromClipboard() {
     const value = await Clipboard?.getStringAsync();
     if (value) setPaste(value);
@@ -181,6 +283,41 @@ export default function ImportScreen() {
   function backFromReading() {
     run.current++; // ignore the read still on its way; the paste stays
     setPhase({ kind: "pick" });
+  }
+
+  if (phase.kind === "watching") {
+    // The read carries on on the server either way; the Cookbook card picks it up
+    const leave = () => {
+      run.current++;
+      router.back();
+    };
+    return (
+      <View style={styles.container}>
+        <View style={styles.topBar}>
+          <BackButton onPress={leave} />
+        </View>
+        <View style={styles.working}>
+          <GrovrLogo size={LOGO_SIZE} animate="loop" />
+          <View style={styles.workingWords}>
+            <Text style={[text.heading, styles.center, { color: role.ink }]} accessibilityLiveRegion="polite">
+              Watching the video...
+            </Text>
+            <ProgressLine creepMs={50000} />
+            <Text style={[text.small, styles.center, { color: role.muted }]}>
+              This takes up to a minute. You can leave, and the recipe will be waiting in your cookbook.
+            </Text>
+          </View>
+          <Button
+            title="Keep going in the background"
+            variant="secondary"
+            onPress={leave}
+            disabled={phase.importId === null}
+            accessibilityHint={phase.importId === null ? "Available once the video has uploaded" : undefined}
+            style={styles.background}
+          />
+        </View>
+      </View>
+    );
   }
 
   if (phase.kind === "reading") {
@@ -205,12 +342,14 @@ export default function ImportScreen() {
 
   if (phase.kind === "result" && phase.result.status === "ready") {
     const ready = phase.result;
+    const videoImportId = phase.videoImportId;
     async function save(recipe: ImportedRecipe) {
       setSaving(true);
       try {
         const token = await getToken();
         if (!token) throw new Error("Not signed in");
         await saveImportedRecipe(token, recipe, ready.credit);
+        if (videoImportId) await removeVideoImport(token, videoImportId).catch(() => {});
         setFlash({ message: "Saved to your cookbook" });
         router.back();
       } catch {
@@ -227,7 +366,13 @@ export default function ImportScreen() {
           recipeCount={ready.recipeCount}
           saving={saving}
           onSave={save}
-          onDiscard={() => router.back()}
+          onDiscard={async () => {
+            if (videoImportId) {
+              const token = await getToken();
+              if (token) await removeVideoImport(token, videoImportId).catch(() => {});
+            }
+            router.back();
+          }}
         />
         <Toast message={error ?? ""} visible={!!error} onDismiss={() => setError(null)} />
       </>
@@ -257,9 +402,7 @@ export default function ImportScreen() {
       title: "Choose a video",
       detail: outOfVideos ? "You've reached today's video limit" : "Import a TikTok or Instagram recipe. 3\u2011minute limit.",
       disabled: outOfVideos,
-      onPress: () => {
-        /* Videos come in a later group */
-      },
+      onPress: useVideo,
     },
   ];
 
@@ -400,4 +543,5 @@ const styles = StyleSheet.create({
   topBar: { paddingTop: layout.screenTop - space[2], paddingHorizontal: layout.screenGutter },
   working: { alignItems: "center", paddingHorizontal: layout.screenGutter, marginTop: 60, gap: space[8] },
   workingWords: { alignSelf: "stretch", alignItems: "center", gap: space[3] },
+  background: { alignSelf: "stretch" },
 });
